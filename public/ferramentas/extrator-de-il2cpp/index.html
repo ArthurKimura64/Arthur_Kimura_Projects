@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IL2CPP &amp; .NET Studio Web — Etapa 7 (Otimizado + Loops + Highlight + DEFLATE)</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <strong>IL2CPP &amp; .NET Studio</strong>
+      <span class="badge" id="modeBadge">Etapa 7 · Otimizado</span>
+    </div>
+
+    <div class="file-controls">
+      <label class="primary-btn file-label" id="scanFolderLabel" title="Selecione a pasta do jogo (Steam) ou AppData\LocalLow para detectar e abrir tudo automaticamente">
+        Escanear Pasta (Automático)
+        <input type="file" id="folderInput" webkitdirectory directory multiple hidden />
+      </label>
+
+      <label class="accent-outline-btn file-label" id="addFolderLabel" title="Adicione outra pasta (ex: AppData\LocalLow) à varredura atual">
+        + Somar Pasta
+        <input type="file" id="addFolderInput" webkitdirectory directory multiple hidden />
+      </label>
+
+      <button id="toggleManualBtn" class="secondary-btn" title="Abrir arquivos individuais manualmente">Modo Manual</button>
+    </div>
+
+    <div class="file-controls">
+      <button id="copyCodeBtn" class="secondary-btn" disabled title="Copiar código C# atual">Copiar C#</button>
+      <button id="exportClassBtn" class="secondary-btn" disabled>Baixar .cs</button>
+      <button id="exportZipBtn" class="accent-outline-btn" disabled>Exportar (.zip)</button>
+      <button id="exportAllBtn" class="secondary-btn" disabled>dump.cs</button>
+    </div>
+  </header>
+
+  <!-- Barra manual recolhível (mantém a tela limpa no uso automático) -->
+  <section class="manual-bar hidden" id="manualBar">
+    <div class="mode-switch">
+      <button class="mode-btn active" id="modeDotNetBtn">DLLs .NET / HybridCLR</button>
+      <button class="mode-btn" id="modeIl2CppBtn">IL2CPP (.dat + .dll)</button>
+    </div>
+
+    <div class="file-controls" id="dotnetControls">
+      <label class="file-btn" id="dotnetLabel">
+        Carregar DLL(s) .NET / .bytes
+        <input type="file" id="dotnetInput" accept=".dll,.bytes,.exe,*" multiple hidden />
+      </label>
+      <button id="analyzeDotNetBtn" class="primary-btn" disabled>Decompilar .NET</button>
+    </div>
+
+    <div class="file-controls hidden" id="il2cppControls">
+      <label class="file-btn" id="metaLabel">
+        1. global-metadata.dat
+        <input type="file" id="metadataInput" accept=".dat,*" hidden />
+      </label>
+      <label class="file-btn secondary" id="binLabel">
+        2. GameAssembly.dll
+        <input type="file" id="binaryInput" accept=".dll,.exe,*" hidden />
+      </label>
+      <button id="analyzeBtn" class="primary-btn" disabled>Analisar IL2CPP</button>
+    </div>
+  </section>
+
+  <section class="status-bar" id="statusBar">
+    Clique em <strong>Escanear Pasta (Automático)</strong> e escolha a pasta do jogo (ou <code>AppData\LocalLow</code>) para detectar HybridCLR, DLLs .NET, IL2CPP e AssetBundles sozinho.
+  </section>
+
+  <main class="workspace">
+    <aside class="sidebar">
+      <div class="filters">
+        <select id="assemblyFilter" disabled>
+          <option value="">Todos os Assemblies</option>
+        </select>
+        <input
+          type="text"
+          id="searchInput"
+          placeholder="Filtrar classe, namespace, campo ou método..."
+          disabled
+        />
+        <label class="toggle-label compact">
+          <input type="checkbox" id="hideCompilerGenToggle" checked />
+          Ocultar classes internas do compilador (&lt;&gt;c, d__)
+        </label>
+      </div>
+
+      <div class="stats" id="statsPanel">Nenhum projeto carregado.</div>
+      <ul class="tree-list" id="typeTree"></ul>
+      <div class="tree-footer" id="treeFooter"></div>
+    </aside>
+
+    <section class="editor-panel">
+      <div class="tabs">
+        <button class="tab active" data-view="csharp">Código C# Reconstruído</button>
+        <button class="tab" data-view="deepsearch">Busca Profunda (Mecânicas / Referências)</button>
+        <button class="tab" data-view="scanner">Auto-Scanner &amp; Bundles</button>
+        <button class="tab" data-view="disasm" id="disasmTabBtn">Bytecode CIL / Assembly</button>
+        <button class="tab" data-view="strings">Strings &amp; Pistas</button>
+        <button class="tab" data-view="logs">Log</button>
+      </div>
+
+      <div class="subbar" id="csharpSubbar">
+        <label class="toggle-label">
+          <input type="checkbox" id="decompileToggle" checked />
+          Reconstruir corpo dos métodos
+        </label>
+        <label class="toggle-label">
+          <input type="checkbox" id="showAsmCommentsToggle" />
+          Comentários de RVA / Tokens
+        </label>
+        <input type="text" id="findInCodeInput" class="find-inline" placeholder="Localizar no arquivo (Enter = próximo)..." disabled />
+        <span class="subbar-hint" id="currentSymbolHint"></span>
+      </div>
+
+      <div class="subbar hidden" id="deepSearchSubbar">
+        <input
+          type="text"
+          id="deepSearchInput"
+          placeholder="Buscar em TODO o código (ex: burn, crit, stagger, VisitParameter, RollDice)..."
+        />
+        <select id="deepSearchCategory">
+          <option value="all">Tudo (Strings, Chamadas, Campos, Símbolos)</option>
+          <option value="string">Só Strings / Traits / Parâmetros</option>
+          <option value="call">Só Chamadas de Método (Quem chama)</option>
+          <option value="field-ref">Só Leituras / Escritas de Campos</option>
+          <option value="decl">Só Declarações (Classes / Métodos / Campos)</option>
+        </select>
+        <button id="deepSearchBtn" class="primary-btn" disabled>Buscar</button>
+      </div>
+
+      <div class="subbar hidden" id="methodSubbar">
+        <label for="methodSelect">Inspecionar método:</label>
+        <select id="methodSelect"></select>
+        <label class="toggle-label" id="rawHexLabel">
+          <input type="checkbox" id="showRawHexToggle" />
+          Mostrar Hex
+        </label>
+      </div>
+
+      <div class="subbar hidden" id="stringsSubbar">
+        <input
+          type="text"
+          id="stringSearchInput"
+          placeholder="Filtrar strings (ex: .dll, .bytes, burn, hybrid, bundle)..."
+        />
+        <label class="toggle-label">
+          <input type="checkbox" id="onlyInterestingStringsToggle" />
+          Só pistas (caminhos, URLs, DLLs, bundles)
+        </label>
+      </div>
+
+      <!-- Painel de texto (C#, Disasm, Strings, Logs) -->
+      <pre class="code-view" id="codeOutput">// Etapa 7 — Versão Otimizada: Cache de Tokens & LRU, DEFLATE ZIP, dump.cs no Worker, Loops while/do e Syntax Highlight
+//
+// Como usar em 1 clique:
+// 1. Clique em "Escanear Pasta (Automático)" no topo e escolha a pasta do jogo ou de AppData\LocalLow.
+// 2. O programa identifica automaticamente DLLs HybridCLR (.dll / .bytes), Managed, IL2CPP e AssetBundles.
+// 3. Use a aba "Busca Profunda" para digitar qualquer mecânica (ex: burn, stagger, crit) e pular direto para o método C#.</pre>
+
+      <!-- Painel interativo para Busca Profunda e Auto-Scanner -->
+      <div class="rich-view hidden" id="richOutput"></div>
+    </section>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
