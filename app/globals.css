@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --font-sans: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), "JetBrains Mono", ui-monospace, monospace;
+
+  --color-surface: var(--ui-surface);
+  --color-panel: var(--ui-panel);
+  --color-panel-alt: var(--ui-panel-alt);
+  --color-ink: var(--ui-ink);
+  --color-ink-muted: var(--ui-ink-muted);
+  --color-outline: var(--ui-outline);
+  --color-outline-strong: var(--ui-outline-strong);
+  --color-brand: var(--ui-brand);
+  --color-brand-hover: var(--ui-brand-hover);
+  --color-brand-soft: var(--ui-brand-soft);
+}
+
+:root {
+  color-scheme: light;
+  --ui-surface: #f8f9fa;
+  --ui-panel: #ffffff;
+  --ui-panel-alt: #f1f3f4;
+  --ui-ink: #1f1f1f;
+  --ui-ink-muted: #5f6368;
+  --ui-outline: #e2e5e9;
+  --ui-outline-strong: #dadce0;
+  --ui-brand: #1a73e8;
+  --ui-brand-hover: #1557b0;
+  --ui-brand-soft: #e8f0fe;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ui-surface: #131314;
+  --ui-panel: #1e1f20;
+  --ui-panel-alt: #282a2c;
+  --ui-ink: #e3e3e3;
+  --ui-ink-muted: #9aa0a6;
+  --ui-outline: #333537;
+  --ui-outline-strong: #444746;
+  --ui-brand: #8ab4f8;
+  --ui-brand-hover: #aecbfa;
+  --ui-brand-soft: rgba(138, 180, 248, 0.16);
+}
+
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
+}
+
+body {
+  min-width: 320px;
+  background-color: var(--ui-surface);
+  color: var(--ui-ink);
+  font-family: var(--font-sans);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
