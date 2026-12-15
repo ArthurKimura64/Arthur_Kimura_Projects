@@ -43,10 +43,11 @@
     if (Array.isArray(el.runs) && el.runs.length && App.richText) {
       const paragraphs = App.richText.resolveRunsForDisplay(el, pageIdx);
       let totalH = CONST.TEXT_PAD_Y * 2 + 2;
-      for (const para of paragraphs) {
+      paragraphs.forEach((para, index) => {
+        if (index > 0) totalH += Number(el.paragraphSpacingBefore) || 0;
         if (!para.length) {
           totalH += (Number(el.fontSize) || 14) * lhMult;
-          continue;
+          return;
         }
         let lineW = 0;
         let maxSz = Number(el.fontSize) || 14;
@@ -67,7 +68,7 @@
           }
         }
         totalH += maxSz * lhMult;
-      }
+      });
       return Math.ceil(totalH);
     }
 
@@ -82,35 +83,47 @@
 
     const measure = (s) => overflowCtx.measureText(s).width + ls * Math.max(0, s.length - 1);
     const lines = geom.wrapTextLines(txt, maxW, measure);
-    return Math.ceil(lines.length * lh + CONST.TEXT_PAD_Y * 2 + 2);
+    const paragraphCount = txt.split('\n').length;
+    const paragraphGap = Math.max(0, Number(el.paragraphSpacingBefore) || 0);
+    return Math.ceil(lines.length * lh + Math.max(0, paragraphCount - 1) * paragraphGap + CONST.TEXT_PAD_Y * 2 + 2);
   }
 
   /**
    * Renderiza texto com formatação mista (runs) ou simples em HTML seguro (anti-XSS).
    */
   function renderTextContentHtml(el, pageIdx = S.pageIdx) {
+    const paragraphGap = Math.max(0, Number(el.paragraphSpacingBefore) || 0);
+    const shadowColor = normalizeHex(el.shadowColor, '#0f172a');
+    const shadowCss = el.shadowOn && el.shadowAboveHighlight
+      ? `text-shadow:${Number(el.shadowX) || 0}px ${Number(el.shadowY) || 0}px ${Math.max(0, Number(el.shadowBlur) || 0)}px ${shadowColor};`
+      : '';
     if (Array.isArray(el.runs) && el.runs.length && App.richText) {
       const paragraphs = App.richText.resolveRunsForDisplay(el, pageIdx);
       return paragraphs
-        .map((para) => {
-          if (!para.length) return '';
-          return para
+        .map((para, index) => {
+          const content = para.length
+            ? para
             .map((r) => {
               const deco = [r.underline ? 'underline' : '', r.strike ? 'line-through' : ''].filter(Boolean).join(' ') || 'none';
               const hl = r.highlight && r.highlight !== 'transparent'
-                ? `background-color:${r.highlight};box-decoration-break:clone;-webkit-box-decoration-break:clone;`
+                ? `background-color:${r.highlight};padding:0.08em 0;box-decoration-break:clone;-webkit-box-decoration-break:clone;${el.shadowOn && el.shadowAboveHighlight ? shadowCss : ''}`
                 : '';
               return `<span style="font-size:${r.fontSize}px;font-weight:${r.bold ? '700' : '400'};font-style:${r.italic ? 'italic' : 'normal'};text-decoration:${deco};color:${r.color};${hl}">${esc(r.text)}</span>`;
             })
-            .join('');
+            .join('')
+            : '<br>';
+          return `<div style="${index ? `margin-top:${paragraphGap}px;` : ''}">${content}</div>`;
         })
-        .join('\n');
+        .join('');
     }
 
     const hlCol = sanitizeColor(el.highlight, 'transparent', true);
-    const hl = hlCol !== 'transparent' ? `background-color:${hlCol};box-decoration-break:clone;-webkit-box-decoration-break:clone;` : '';
-    const t = esc(geom.formatDisplayText(el, pageIdx));
-    return hl ? `<span style="${hl}">${t}</span>` : t;
+    const hl = hlCol !== 'transparent' ? `background-color:${hlCol};padding:0.08em 0;box-decoration-break:clone;-webkit-box-decoration-break:clone;${shadowCss}` : '';
+    return geom.formatDisplayText(el, pageIdx).split('\n').map((para, index) => {
+      const text = esc(para);
+      const content = hl ? `<span style="${hl}">${text || '<br>'}</span>` : (text || '<br>');
+      return `<div style="${index ? `margin-top:${paragraphGap}px;` : ''}">${content}</div>`;
+    }).join('');
   }
 
   function cssFillStyle(el, fallback = 'transparent') {
@@ -205,7 +218,7 @@
     ].join('|');
   }
 
-  function renderElInner(el, pageIdx = S.pageIdx) {
+  function renderElInner(el, pageIdx = S.pageIdx, scope = 'st') {
     const op = clamp(Number(el.opacity ?? 1), 0, 1);
     const fill = el.fillTransparent ? 'transparent' : normalizeHex(el.fill, '#ffffff');
     const bgFill = cssFillStyle(el, 'transparent');
@@ -261,7 +274,7 @@
       const d = geom.buildShapePath(el, el.w, el.h);
       const da = dashCss(bStyle, sw);
       const useGrad = !el.fillTransparent && el.fillMode === 'gradient';
-      const gradId = `g_${el.id}_${pageIdx}_${Math.random().toString(36).slice(2, 6)}`;
+      const gradId = `g_${scope}_${el.id}_${pageIdx}`;
       const svgDefs = useGrad ? buildSvgGradientDef(el, gradId) : '';
       const pathFill = el.fillTransparent ? 'none' : (useGrad ? `url(#${gradId})` : fill);
       let extra = '';
@@ -347,7 +360,7 @@
         : '';
 
       const maskPath = geom.buildImageMaskPath(el, el.w, el.h);
-      const clipId = `ic_${el.id}_${pageIdx}_${Math.random().toString(36).slice(2, 6)}`;
+      const clipId = `ic_${scope}_${el.id}_${pageIdx}`;
       const isCropping = S.cropId === el.id && pageIdx === S.pageIdx;
 
       const ghostImg = isCropping
@@ -783,7 +796,7 @@
     masterLayer.innerHTML = masters
       .map(
         ({ el }) =>
-          `<div class="el-master-ghost" style="left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;transform:rotate(${el.rotation || 0}deg);">${renderElInner(el, S.pageIdx)}</div>`
+          `<div class="el-master-ghost" style="left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;transform:rotate(${el.rotation || 0}deg);">${renderElInner(el, S.pageIdx, 'ms')}</div>`
       )
       .join('');
 
@@ -823,6 +836,7 @@
   }
 
   function renderRulers() {
+    const RULER_SIZE = 20;
     const show = S.prefs.showRulers;
     const rH = $('rulerH');
     const rV = $('rulerV');
@@ -833,8 +847,8 @@
     rH.classList.toggle('hidden', !show);
     rV.classList.toggle('hidden', !show);
     document.querySelector('.ruler-corner')?.classList.toggle('hidden', !show);
-    vp.style.top = show ? '20px' : '0';
-    vp.style.left = show ? '20px' : '0';
+    vp.style.top = show ? `${RULER_SIZE}px` : '0';
+    vp.style.left = show ? `${RULER_SIZE}px` : '0';
 
     if (!show) {
       updateRulerCursor();
@@ -852,11 +866,11 @@
 
     if (rulerCache.wH !== wH || rulerCache.dpr !== dpr) {
       rH.width = Math.round(wH * dpr);
-      rH.height = Math.round(22 * dpr);
+      rH.height = Math.round(RULER_SIZE * dpr);
       rulerCache.wH = wH;
     }
     if (rulerCache.hV !== hV || rulerCache.dpr !== dpr) {
-      rV.width = Math.round(22 * dpr);
+      rV.width = Math.round(RULER_SIZE * dpr);
       rV.height = Math.round(hV * dpr);
       rulerCache.hV = hV;
     }
@@ -874,14 +888,14 @@
 
     const ch = rH.getContext('2d');
     ch.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ch.clearRect(0, 0, wH, 22);
+    ch.clearRect(0, 0, wH, RULER_SIZE);
     ch.fillStyle = 'rgba(148,163,184,0.12)';
-    ch.fillRect(ox, 0, p.w * S.zoom, 22);
+    ch.fillRect(ox, 0, p.w * S.zoom, RULER_SIZE);
     if (bds.length) {
       const x1 = Math.min(...bds.map((b) => b.minX)) * S.zoom + ox;
       const x2 = Math.max(...bds.map((b) => b.maxX)) * S.zoom + ox;
       ch.fillStyle = 'rgba(59,130,246,0.26)';
-      ch.fillRect(x1, 0, x2 - x1, 22);
+      ch.fillRect(x1, 0, x2 - x1, RULER_SIZE);
     }
     ch.strokeStyle = fg;
     ch.fillStyle = txt;
@@ -894,22 +908,22 @@
       const x = Math.round(ox + m * pxMm) + 0.5;
       const maj = m % (step >= 10 ? step : step * 2) === 0;
       ch.beginPath();
-      ch.moveTo(x, maj ? 6 : 14);
-      ch.lineTo(x, 22);
+      ch.moveTo(x, maj ? 5 : 13);
+      ch.lineTo(x, RULER_SIZE);
       ch.stroke();
-      if (maj) ch.fillText(String(m), x + 2, 10);
+      if (maj) ch.fillText(String(m), x + 2, 9);
     }
 
     const cv = rV.getContext('2d');
     cv.setTransform(dpr, 0, 0, dpr, 0, 0);
-    cv.clearRect(0, 0, 22, hV);
+    cv.clearRect(0, 0, RULER_SIZE, hV);
     cv.fillStyle = 'rgba(148,163,184,0.12)';
-    cv.fillRect(0, oy, 22, p.h * S.zoom);
+    cv.fillRect(0, oy, RULER_SIZE, p.h * S.zoom);
     if (bds.length) {
       const y1 = Math.min(...bds.map((b) => b.minY)) * S.zoom + oy;
       const y2 = Math.max(...bds.map((b) => b.maxY)) * S.zoom + oy;
       cv.fillStyle = 'rgba(59,130,246,0.26)';
-      cv.fillRect(0, y1, 22, y2 - y1);
+      cv.fillRect(0, y1, RULER_SIZE, y2 - y1);
     }
     cv.strokeStyle = fg;
     cv.fillStyle = txt;
@@ -922,12 +936,12 @@
       const y = Math.round(oy + m * pxMm) + 0.5;
       const maj = m % (step >= 10 ? step : step * 2) === 0;
       cv.beginPath();
-      cv.moveTo(maj ? 6 : 14, y);
-      cv.lineTo(22, y);
+      cv.moveTo(maj ? 5 : 13, y);
+      cv.lineTo(RULER_SIZE, y);
       cv.stroke();
       if (maj) {
         cv.save();
-        cv.translate(10, y - 2);
+        cv.translate(9, y - 2);
         cv.rotate(-Math.PI / 2);
         cv.fillText(String(m), -14, 0);
         cv.restore();
@@ -1141,7 +1155,7 @@
         ${allVis
           .map(
             (el) =>
-              `<div style="position:absolute;left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;transform:rotate(${el.rotation || 0}deg);">${renderElInner(el, pageIdx)}</div>`
+              `<div style="position:absolute;left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;transform:rotate(${el.rotation || 0}deg);">${renderElInner(el, pageIdx, 'th')}</div>`
           )
           .join('')}
       </div>`;
@@ -1358,7 +1372,7 @@
               ${allVis
                 .map(
                   (el) =>
-                    `<div style="position:absolute;left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;transform:rotate(${el.rotation || 0}deg);">${renderElInner(el, idx)}</div>`
+                    `<div style="position:absolute;left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;transform:rotate(${el.rotation || 0}deg);">${renderElInner(el, idx, 'gr')}</div>`
                 )
                 .join('')}
             </div>
@@ -1742,6 +1756,14 @@
     $('tbAlignL')?.classList.toggle('active', curAl === 'left');
     $('tbAlignC')?.classList.toggle('active', curAl === 'center');
     $('tbAlignR')?.classList.toggle('active', curAl === 'right');
+    $('tbAlignJ')?.classList.toggle('active', curAl === 'justify');
+    if ($('tbAlignJ')) {
+      $('tbAlignJ').disabled = !els.every((el) => el.type === 'text' || (el.type === 'shape' && !el.editableField));
+    }
+    const verticals = new Set(els.map((e) => e.vAlign || 'top'));
+    if ($('tbVAlign') && (force || document.activeElement !== $('tbVAlign'))) {
+      $('tbVAlign').value = verticals.size === 1 ? verticals.values().next().value : '';
+    }
 
     if ($('tbColor')) $('tbColor').value = normalizeHex(isF ? first.fieldColor : first.color, '#0f172a');
     if ($('tbStrokeCol')) $('tbStrokeCol').value = normalizeHex(first.textStrokeColor, '#000000');
@@ -2067,6 +2089,7 @@
         setSel('pListType', commonVal(els, (e) => e.listType || 'none'), force);
         setSel('pVAlign', commonVal(els, (e) => e.vAlign || 'top'), force);
         setInp('pLineHeight', commonVal(els, (e) => e.lineHeight || 1.25), false, force);
+        setInp('pParagraphSpacingBefore', commonVal(els, (e) => e.paragraphSpacingBefore || 0), false, force);
         setInp('pLetterSpacing', commonVal(els, (e) => e.letterSpacing || 0), false, force);
         setCol('pHighlight', commonVal(els, (e) => (e.highlight && e.highlight !== 'transparent' ? e.highlight : '#fef08a')));
         setChk('pTextStrokeOn', commonVal(els, (e) => !!e.textStrokeOn));
@@ -2093,6 +2116,7 @@
       }
 
       setChk('pShadowOn', commonVal(els, (e) => !!e.shadowOn));
+      setChk('pShadowAboveHighlight', commonVal(els, (e) => !!e.shadowAboveHighlight));
       $('wrapShadowOpts')?.classList.toggle('hidden', !els.some((e) => e.shadowOn));
       if (els.some((e) => e.shadowOn)) {
         setCol('pShadowColor', commonVal(els, (e) => e.shadowColor || '#0f172a'));
@@ -2510,23 +2534,45 @@
 
     if (!rawRuns.length) return '';
 
-    const html = rawRuns
-      .map((r) => {
-        const b = r.bold !== undefined ? r.bold : baseBold;
-        const it = r.italic !== undefined ? r.italic : baseItalic;
-        const u = r.underline !== undefined ? r.underline : baseUnder;
-        const st = r.strike !== undefined ? r.strike : baseStrike;
-        const col = r.color !== undefined ? normalizeHex(r.color, baseCol) : baseCol;
-        const sz = r.fontSize !== undefined ? Number(r.fontSize) : baseSz;
-        const hl = r.highlight !== undefined ? sanitizeColor(r.highlight, 'transparent', true) : baseHl;
-        const deco = [u ? 'underline' : '', st ? 'line-through' : ''].filter(Boolean).join(' ') || 'none';
-        const hlCss = hl !== 'transparent' ? `background-color:${hl};` : '';
-        return `<span style="font-size:${sz}px;font-weight:${b ? '700' : '400'};font-style:${it ? 'italic' : 'normal'};text-decoration:${deco};color:${col};${hlCss}">${esc(r.text)}</span>`;
-      })
-      .join('');
-
     const fullTxt = rawRuns.map((r) => r.text).join('');
-    return fullTxt.endsWith('\n') ? `${html}<br data-sentinel="1" />` : html;
+    if (!fullTxt) return '';
+
+    const paragraphs = [[]];
+    rawRuns.forEach((r) => {
+      const b = r.bold !== undefined ? r.bold : baseBold;
+      const it = r.italic !== undefined ? r.italic : baseItalic;
+      const u = r.underline !== undefined ? r.underline : baseUnder;
+      const st = r.strike !== undefined ? r.strike : baseStrike;
+      const col = r.color !== undefined ? normalizeHex(r.color, baseCol) : baseCol;
+      const sz = r.fontSize !== undefined ? Number(r.fontSize) : baseSz;
+      const hl = r.highlight !== undefined ? sanitizeColor(r.highlight, 'transparent', true) : baseHl;
+      const deco = [u ? 'underline' : '', st ? 'line-through' : ''].filter(Boolean).join(' ') || 'none';
+      const shadowColor = normalizeHex(el.shadowColor, '#0f172a');
+      const shadowCss = el.shadowOn && el.shadowAboveHighlight
+        ? `text-shadow:${Number(el.shadowX) || 0}px ${Number(el.shadowY) || 0}px ${Math.max(0, Number(el.shadowBlur) || 0)}px ${shadowColor};`
+        : '';
+      const hlCss = hl !== 'transparent'
+        ? `background-color:${hl};padding:0.08em 0;${shadowCss}`
+        : '';
+      const parts = String(r.text || '').split('\n');
+      parts.forEach((part, index) => {
+        if (index > 0) paragraphs.push([]);
+        if (part) {
+          paragraphs[paragraphs.length - 1].push(
+            `<span style="font-size:${sz}px;font-weight:${b ? '700' : '400'};font-style:${it ? 'italic' : 'normal'};text-decoration:${deco};color:${col};${hlCss}">${esc(part)}</span>`
+          );
+        }
+      });
+    });
+
+    const trailingNewline = fullTxt.endsWith('\n');
+    const paragraphGap = Math.max(0, Number(el.paragraphSpacingBefore) || 0);
+    return paragraphs.map((parts, index) => {
+      const emptyContent = trailingNewline && index === paragraphs.length - 1
+        ? '<br data-sentinel="1" />'
+        : '<br />';
+      return `<div style="${index ? `margin-top:${paragraphGap}px;` : ''}">${parts.join('') || emptyContent}</div>`;
+    }).join('');
   }
 
   /**
@@ -2675,7 +2721,7 @@
     const txtCol = normalizeHex(isF ? el.fieldColor : el.color, '#0f172a');
     const stCol = normalizeHex(el.textStrokeColor, '#000000');
 
-    ed.style.cssText = `left:${el.x + sf.ix}px;top:${el.y + sf.iy}px;width:${sf.iw}px;height:${sf.ih}px;transform:rotate(${el.rotation || 0}deg);padding:${padTop}px ${CONST.TEXT_PAD_X}px ${CONST.TEXT_PAD_Y}px;background:${bgCol};font-family:${fonts.cssFontFamily(isF ? el.fieldFont : el.fontFamily)};font-size:${fz}px;font-weight:${el.bold ? '700' : '400'};font-style:${el.italic ? 'italic' : 'normal'};text-decoration:${[el.underline && 'underline', el.strike && 'line-through'].filter(Boolean).join(' ') || 'none'};text-transform:${isF ? 'none' : (el.textCase || 'none')};text-align:${isF ? (el.fieldAlign || 'left') : (el.align || 'left')};line-height:${isF ? 1.18 : (Number(el.lineHeight) || 1.25)};letter-spacing:${isF ? 0 : (Number(el.letterSpacing) || 0)}px;color:${txtCol};-webkit-text-stroke:${sw > 0 ? `${sw}px ${stCol}` : '0px transparent'};paint-order:stroke fill;`;
+    ed.style.cssText = `left:${el.x + sf.ix}px;top:${el.y + sf.iy}px;width:${sf.iw}px;height:${sf.ih}px;transform:rotate(${el.rotation || 0}deg);padding:${padTop}px ${CONST.TEXT_PAD_X}px ${CONST.TEXT_PAD_Y}px;background:${bgCol};font-family:${fonts.cssFontFamily(isF ? el.fieldFont : el.fontFamily)};font-size:${fz}px;font-weight:${el.bold ? '700' : '400'};font-style:${el.italic ? 'italic' : 'normal'};text-decoration:${[el.underline && 'underline', el.strike && 'line-through'].filter(Boolean).join(' ') || 'none'};text-transform:${isF ? 'none' : (el.textCase || 'none')};text-align:${isF ? (el.fieldAlign || 'left') : (el.align || 'left')};line-height:${isF ? 1.18 : (Number(el.lineHeight) || 1.25)};letter-spacing:${isF ? 0 : (Number(el.letterSpacing) || 0)}px;--paragraph-spacing-before:${Number(el.paragraphSpacingBefore) || 0}px;color:${txtCol};-webkit-text-stroke:${sw > 0 ? `${sw}px ${stCol}` : '0px transparent'};paint-order:stroke fill;`;
 
     if (forceContent || document.activeElement !== ed) {
       const wasFocused = document.activeElement === ed;
@@ -2696,6 +2742,11 @@
     hideFloatingTextBar();
     if (!S.editId && !S.editCell) return;
     storage.flushPendingSnap();
+
+    const editedId = S.editId;
+    const editedEl = editedId ? pg().elements.find((e) => e.id === editedId) : null;
+    const isMaster = Boolean(editedEl?.repeatAllPages);
+
     S.editId = null;
     S.editCell = null;
     S.textSelection = null;
@@ -2706,7 +2757,8 @@
     }
     if (!silent) {
       renderStage();
-      renderPagesSidebar();
+      if (isMaster) renderPagesSidebar();
+      else updateActivePageThumb();
       renderLayers();
     }
   }

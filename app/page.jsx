@@ -2,12 +2,15 @@ import Link from "next/link";
 import {
   ArrowRight,
   Award,
+  BriefcaseBusiness,
   Code2,
   Database,
   ExternalLink,
   FileText,
   FolderKanban,
   GraduationCap,
+  Layers,
+  Mail,
   Sparkles,
   Wrench,
 } from "lucide-react";
@@ -21,6 +24,7 @@ import {
   EDUCATION,
   PROFILE,
   SKILL_GROUPS,
+  getActiveContacts,
 } from "../src/data/profile";
 
 const SKILL_ICON_MAP = {
@@ -28,9 +32,25 @@ const SKILL_ICON_MAP = {
   database: Database,
 };
 
+const TOOL_ICON_MAP = {
+  "file-text": FileText,
+  code: Code2,
+  layers: Layers,
+  wrench: Wrench,
+};
+
+const CONTACT_ICON_MAP = {
+  github: Code2,
+  linkedin: BriefcaseBusiness,
+  email: Mail,
+};
+
 export default function HomePage() {
   const featuredProjects = getFeaturedProjects();
-  const toolsCount = getTools().length;
+  const tools = getTools();
+  const mainTool = tools[0];
+  const MainToolIcon = TOOL_ICON_MAP[mainTool?.icon] || Wrench;
+  const contacts = getActiveContacts();
 
   return (
     <div id="inicio" className="flex min-h-screen flex-col bg-surface text-ink">
@@ -73,9 +93,29 @@ export default function HomePage() {
                   className="inline-flex items-center gap-2 rounded-full border border-outline bg-panel px-6 py-3 text-sm font-medium text-ink transition-colors hover:border-outline-strong hover:bg-panel-alt"
                 >
                   <Wrench className="h-4 w-4 text-brand" aria-hidden="true" />
-                  <span>Abrir Ferramentas</span>
+                  <span>Abrir Ferramentas ({tools.length})</span>
                 </Link>
               </div>
+              {contacts.length > 0 && (
+                <div className="mt-6 flex flex-wrap items-center gap-2">
+                  {contacts.map((contact) => {
+                    const Icon = CONTACT_ICON_MAP[contact.id] || Mail;
+                    return (
+                      <a
+                        key={contact.id}
+                        href={contact.href}
+                        target={contact.external ? "_blank" : undefined}
+                        rel={contact.external ? "noreferrer" : undefined}
+                        aria-label={contact.label}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-outline bg-panel/70 px-3.5 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:border-outline-strong hover:bg-panel hover:text-ink"
+                      >
+                        <Icon className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+                        <span>{contact.label}</span>
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Coluna Direita: Cartão de Perfil & Acesso Rápido */}
@@ -120,36 +160,41 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                {/* Atalho direto para a ferramenta principal */}
-                <div className="mt-4">
-                  <Link
-                    href="/ferramentas/editor-de-pdf/"
-                    className="group flex items-center justify-between rounded-2xl border border-outline bg-surface p-3.5 transition-colors hover:border-brand/40 hover:bg-brand-soft/40"
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300">
-                        <FileText className="h-5 w-5" aria-hidden="true" />
-                      </span>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="font-display text-sm font-semibold text-ink">
-                            SlidePDF Studio
+                {/* Atalho direto dinâmico para a ferramenta principal */}
+                {mainTool && (
+                  <div className="mt-4">
+                    <Link
+                      href={mainTool.href}
+                      className="group flex items-center justify-between rounded-2xl border border-outline bg-surface p-3.5 transition-colors hover:border-brand/40 hover:bg-brand-soft/40"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300">
+                          <MainToolIcon className="h-5 w-5" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="truncate font-display text-sm font-semibold text-ink">
+                              {mainTool.name}
+                            </p>
+                            <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 font-mono text-[10px] font-medium text-brand">
+                              Destaque
+                            </span>
+                          </div>
+                          <p className="truncate text-xs text-ink-muted">
+                            {mainTool.shortTitle} • {tools.length}{" "}
+                            {tools.length === 1
+                              ? "ferramenta no catálogo"
+                              : "ferramentas no catálogo"}
                           </p>
-                          <span className="rounded-full bg-panel px-2 py-0.5 font-mono text-[10px] text-ink-muted">
-                            {toolsCount} {toolsCount === 1 ? "app" : "apps"}
-                          </span>
                         </div>
-                        <p className="text-xs text-ink-muted">
-                          Editor visual de PDF, slides, formulários e OCR
-                        </p>
                       </div>
-                    </div>
-                    <ArrowRight
-                      className="h-4 w-4 shrink-0 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </div>
+                      <ArrowRight
+                        className="h-4 w-4 shrink-0 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -180,7 +225,11 @@ export default function HomePage() {
               </Link>
             </div>
 
-            <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div
+              className={`mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 ${
+                featuredProjects.length >= 3 ? "lg:grid-cols-3" : ""
+              }`}
+            >
               {featuredProjects.map((project) => (
                 <ProjectCard
                   key={project.slug}
@@ -248,7 +297,7 @@ export default function HomePage() {
                     <li key={item.institution} className="relative">
                       <span
                         aria-hidden="true"
-                        className={`absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-panel ${
+                        className={`absolute -left-6.75 top-1.5 h-3 w-3 rounded-full border-2 border-panel ${
                           item.current ? "bg-brand" : "bg-outline-strong"
                         }`}
                       />
@@ -355,7 +404,7 @@ export default function HomePage() {
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-ink-muted sm:text-base">
                 Linguagens e tecnologias que utilizo nos meus estudos e no
-                desenvolvimento de projetos.
+                  desenvolvimento de ferramentas reais.
               </p>
             </div>
 
@@ -376,36 +425,25 @@ export default function HomePage() {
                       </h3>
                     </div>
 
-                    <ul className="mt-5 space-y-3.5">
+                    <ul className="mt-5 space-y-4">
                       {group.skills.map((skill) => (
                         <li
                           key={skill.name}
-                          className="flex items-center justify-between gap-4"
+                          className="rounded-2xl border border-outline/70 bg-surface/60 p-3.5"
                         >
-                          <div className="flex items-center gap-2.5">
-                            <span className="font-medium text-sm text-ink">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-display text-sm font-semibold text-ink">
                               {skill.name}
                             </span>
                             <span className="rounded-full bg-panel-alt px-2.5 py-0.5 font-mono text-[11px] text-ink-muted">
                               {skill.level}
                             </span>
                           </div>
-
-                          <div
-                            className="flex items-center gap-1.5"
-                            aria-label={`Nível ${skill.score} de 5 em ${skill.name}`}
-                          >
-                            {[1, 2, 3, 4, 5].map((dot) => (
-                              <span
-                                key={dot}
-                                className={`h-2 w-2 rounded-full ${
-                                  dot <= skill.score
-                                    ? "bg-brand"
-                                    : "bg-outline-strong/60"
-                                }`}
-                              />
-                            ))}
-                          </div>
+                          {skill.context && (
+                            <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
+                              {skill.context}
+                            </p>
+                          )}
                         </li>
                       ))}
                     </ul>

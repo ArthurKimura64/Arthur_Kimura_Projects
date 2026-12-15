@@ -89,6 +89,10 @@ export default function InspectorStyleSection() {
                   <input id="pShadowBlur" type="number" min="0" max="40" step="1" className="inp" defaultValue="8" />
                 </div>
               </div>
+              <label htmlFor="pShadowAboveHighlight" className="fld-row pointer">
+                <span>Passar sobre o marca-texto</span>
+                <input id="pShadowAboveHighlight" type="checkbox" />
+              </label>
               <div className="grid2">
                 <div className="fld">
                   <label htmlFor="pShadowX" className="lbl scrub" data-scrub="shadowX">Desloc. X</label>
@@ -100,39 +104,6 @@ export default function InspectorStyleSection() {
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-      </details>
-
-      {/* Vínculo com Tema Global — recolhido por padrão */}
-      <details id="secThemeBind" className="sec">
-        <summary className="sec-t">
-          <span>Vínculo com Tema Global</span>
-        </summary>
-        <div className="sec-bd">
-          <div className="fld">
-            <label htmlFor="pThemeFill" className="lbl">Cor de Fundo pelo Tema</label>
-            <select id="pThemeFill" className="sel" defaultValue="none">
-              <option value="none">Livre (manual)</option>
-              <option value="primary">Cor Primária do Tema</option>
-              <option value="accent">Cor de Destaque do Tema</option>
-            </select>
-          </div>
-          <div className="fld">
-            <label htmlFor="pThemeText" className="lbl">Cor do Texto pelo Tema</label>
-            <select id="pThemeText" className="sel" defaultValue="none">
-              <option value="none">Livre (manual)</option>
-              <option value="primary">Cor Primária do Tema</option>
-              <option value="accent">Cor de Destaque do Tema</option>
-            </select>
-          </div>
-          <div className="fld">
-            <label htmlFor="pThemeFont" className="lbl">Fonte pelo Tema</label>
-            <select id="pThemeFont" className="sel" defaultValue="none">
-              <option value="none">Livre (manual)</option>
-              <option value="title">Fonte de Título</option>
-              <option value="body">Fonte de Corpo</option>
-            </select>
           </div>
         </div>
       </details>

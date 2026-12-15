@@ -864,10 +864,15 @@
       strokeWidth: 1,
       borderStyle: 'solid',
       shadowOn: false,
+      shadowAboveHighlight: false,
       shadowColor: '#0f172a',
       shadowBlur: 8,
       shadowX: 2,
       shadowY: 4,
+      lineStartX: 0,
+      lineStartY: 0.5,
+      lineEndX: 1,
+      lineEndY: 0.5,
       themeFill: 'none',
       themeText: 'none',
       themeFont: 'none',
@@ -890,6 +895,7 @@
       listType: 'none',
       letterSpacing: 0,
       lineHeight: 1.25,
+      paragraphSpacingBefore: 0,
       highlight: 'transparent',
       textStrokeOn: false,
       textStrokeColor: '#000000',
@@ -1143,6 +1149,7 @@
       strokeWidth: clamp(num(f.strokeWidth ?? f.borderWidth, b.strokeWidth), 0, 40),
       borderStyle: validBorderStyles.includes(f.borderStyle) ? f.borderStyle : 'solid',
       shadowOn: !!f.shadowOn,
+      shadowAboveHighlight: !!f.shadowAboveHighlight,
       shadowColor: normalizeHex(f.shadowColor || '#0f172a', '#0f172a'),
       shadowBlur: clamp(num(f.shadowBlur, 8), 0, 40),
       shadowX: clamp(num(f.shadowX, 2), -30, 30),
@@ -1151,10 +1158,18 @@
       themeText: ['none', 'primary', 'accent'].includes(f.themeText) ? f.themeText : 'none',
       themeFont: ['none', 'title', 'body'].includes(f.themeFont) ? f.themeFont : 'none',
       shape: validShapes.includes(f.shape || f.shapeType) ? (f.shape || f.shapeType) : (b.shape || 'rect'),
+      lineStartX: clamp(num(f.lineStartX, b.lineStartX), 0, 1),
+      lineStartY: clamp(num(f.lineStartY, b.lineStartY), 0, 1),
+      lineEndX: clamp(num(f.lineEndX, b.lineEndX), 0, 1),
+      lineEndY: clamp(num(f.lineEndY, b.lineEndY), 0, 1),
       borderRadius: clamp(num(f.borderRadius ?? f.radius, b.borderRadius ?? 10), 0, 200),
       sides: clamp(Math.round(num(f.sides, 6)), 3, 12),
-      text: Array.isArray(f.runs) && f.runs.length ? runsToPlainText(normalizeRuns(f.runs)) : String(f.text ?? b.text ?? ''),
-      runs: Array.isArray(f.runs) && f.runs.length ? normalizeRuns(f.runs) : null,
+      text: Array.isArray(f.runs) && f.runs.length && App.richText
+        ? App.richText.runsToPlainText(App.richText.normalizeRuns(f.runs))
+        : String(f.text ?? b.text ?? ''),
+      runs: Array.isArray(f.runs) && f.runs.length && App.richText
+        ? App.richText.normalizeRuns(f.runs)
+        : null,
       isPdfCover: !!f.isPdfCover,
       fontFamily: sanitizeFontName(f.fontFamily || b.fontFamily || 'Jost', 'Jost'),
       fontSize: clamp(num(f.fontSize, b.fontSize || 14), 4, 200),
@@ -1163,12 +1178,13 @@
       underline: !!f.underline,
       strike: !!(f.strike || f.strikethrough),
       color: normalizeHex(f.color || b.color || '#0f172a', '#0f172a'),
-      align: ['left', 'center', 'right'].includes(f.align) ? f.align : (b.align || 'left'),
+      align: ['left', 'center', 'right', 'justify'].includes(f.align) ? f.align : (b.align || 'left'),
       vAlign: ['top', 'middle', 'bottom'].includes(f.vAlign) ? f.vAlign : (b.vAlign || 'top'),
       textCase: ['none', 'uppercase', 'lowercase', 'capitalize'].includes(f.textCase) ? f.textCase : 'none',
       listType: ['none', 'bullet', 'number'].includes(f.listType) ? f.listType : 'none',
       letterSpacing: clamp(num(f.letterSpacing, 0), -10, 50),
       lineHeight: clamp(num(f.lineHeight, 1.25), 0.5, 4),
+      paragraphSpacingBefore: clamp(num(f.paragraphSpacingBefore, 0), 0, 80),
       highlight: sanitizeColor(f.highlight || f.highlightColor, 'transparent', true),
       textStrokeOn: !!(f.textStrokeOn || f.textStroke),
       textStrokeColor: normalizeHex(f.textStrokeColor || '#000000', '#000000'),
@@ -1576,7 +1592,7 @@
   function resolveTemplateVars(text, pageIdx = S.pageIdx, mergeRowOverride = undefined, rowInfoOverride = null) {
     const total = S.doc.pages?.length || 1;
     const today = new Date().toLocaleDateString('pt-BR');
-    const { row, info } = getActiveMergeContext(mergeRowOverride, rowInfoOverride);
+    const { row, info } = App.csv?.getActiveMergeContext?.(mergeRowOverride, rowInfoOverride) || { row: null, info: null };
 
     let out = String(text ?? '')
       .replace(/\{\{\s*page\s*\}\}/gi, String(pageIdx + 1))
@@ -1592,7 +1608,7 @@
 
     if (row) {
       out = out.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (full, colName) => {
-        const val = lookupRowValue(row, colName);
+        const val = App.csv?.lookupRowValue?.(row, colName);
         return val !== undefined ? String(val) : full;
       });
     }
@@ -1791,11 +1807,11 @@
     if (!tokRes.ok) return { ok: false, error: tokRes.error, value: '' };
     if (tokRes.empty) return { ok: true, value: '' };
 
-    const { row } = getActiveMergeContext(mergeRowOverride);
+    const { row } = App.csv?.getActiveMergeContext?.(mergeRowOverride) || { row: null, info: null };
 
     const lookupValue = (fieldName) => {
       if (visited.has(fieldName)) return 0;
-      const csvDirect = lookupRowValue(row, fieldName);
+      const csvDirect = App.csv?.lookupRowValue?.(row, fieldName);
 
       for (const page of S.doc.pages || []) {
         for (const item of page.elements || []) {
@@ -1877,6 +1893,7 @@
       borderStyle: el.borderStyle,
       borderRadius: el.borderRadius,
       shadowOn: el.shadowOn,
+      shadowAboveHighlight: el.shadowAboveHighlight,
       shadowColor: el.shadowColor,
       shadowBlur: el.shadowBlur,
       shadowX: el.shadowX,
@@ -1891,6 +1908,7 @@
       strike: el.strike,
       vAlign: el.vAlign,
       lineHeight: el.lineHeight,
+      paragraphSpacingBefore: el.paragraphSpacingBefore,
       letterSpacing: el.letterSpacing,
       highlight: el.highlight,
       textStrokeOn: el.textStrokeOn,
@@ -1917,6 +1935,7 @@
       strokeWidth: style.strokeWidth,
       borderStyle: style.borderStyle,
       shadowOn: style.shadowOn,
+      shadowAboveHighlight: style.shadowAboveHighlight,
       shadowColor: style.shadowColor,
       shadowBlur: style.shadowBlur,
       shadowX: style.shadowX,
@@ -1941,7 +1960,7 @@
       target.bold = style.bold;
       target.italic = style.italic;
     } else if (target.type === 'text' || (target.type === 'shape' && !target.editableField)) {
-      clearRuns(target);
+      App.richText?.clearRuns?.(target);
       target.fontFamily = style.fontFamily;
       target.fontSize = style.fontSize;
       target.color = style.color;
@@ -1952,6 +1971,7 @@
       target.strike = style.strike;
       target.vAlign = style.vAlign;
       target.lineHeight = style.lineHeight;
+      target.paragraphSpacingBefore = style.paragraphSpacingBefore;
       target.letterSpacing = style.letterSpacing;
       target.highlight = style.highlight;
       target.textStrokeOn = style.textStrokeOn;

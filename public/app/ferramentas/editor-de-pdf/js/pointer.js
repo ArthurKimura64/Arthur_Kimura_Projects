@@ -281,6 +281,23 @@
     P.el.y = h < 0 ? P.sy + h : P.sy;
     P.el.w = Math.max(8, Math.abs(w));
     P.el.h = Math.max(8, Math.abs(h));
+    if (P.el.type === 'shape' && P.el.shape === 'line') {
+      const narrow = Math.abs(w) < 8;
+      const short = Math.abs(h) < 8;
+      if (narrow && short) {
+        P.el.lineStartX = 0;
+        P.el.lineStartY = 0.5;
+        P.el.lineEndX = 1;
+        P.el.lineEndY = 0.5;
+      } else {
+        P.el.x -= narrow ? 4 : 0;
+        P.el.y -= short ? 4 : 0;
+        P.el.lineStartX = narrow ? 0.5 : w < 0 ? 1 : 0;
+        P.el.lineEndX = narrow ? 0.5 : w < 0 ? 0 : 1;
+        P.el.lineStartY = short ? 0.5 : h < 0 ? 1 : 0;
+        P.el.lineEndY = short ? 0.5 : h < 0 ? 0 : 1;
+      }
+    }
 
     render.showHud(e.clientX, e.clientY, `${r1(P.el.w * CONST.PT_TO_MM)} × ${r1(P.el.h * CONST.PT_TO_MM)} mm`);
     render.updateElDom(P.el);

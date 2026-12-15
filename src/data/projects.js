@@ -31,23 +31,49 @@ export const PROJECTS = [
     icon: "file-text",
     accent: "blue",
   },
-  // Exemplo pronto para quando você adicionar novos projetos:
-  // {
-  //   slug: "meu-proximo-projeto",
-  //   name: "Nome do Projeto",
-  //   shortTitle: "Nome curto",
-  //   kind: "project", // "tool" ou "project"
-  //   category: "Jogos", // ex.: "Documentos", "Produtividade", "Jogos", "Experimentos"
-  //   status: "beta", // "ativo", "beta" ou "em-breve"
-  //   featured: true,
-  //   description: "Resumo direto do que o projeto faz.",
-  //   highlights: ["Ponto 1", "Ponto 2"],
-  //   tags: ["Unity", "C#"],
-  //   href: "/ferramentas/meu-proximo-projeto/",
-  //   external: false,
-  //   icon: "gamepad", // "file-text" | "wrench" | "gamepad" | "code" | "layers" | "sparkles"
-  //   accent: "emerald", // "blue" | "emerald" | "amber" | "violet"
-  // },
+  {
+    slug: "il2cpp-studio",
+    name: "IL2CPP & .NET Studio",
+    shortTitle: "IL2CPP Studio",
+    kind: "tool",
+    category: "Desenvolvimento",
+    status: "ativo",
+    featured: true,
+    description:
+      "Analise e reconstrua código C# a partir de DLLs .NET/HybridCLR ou binários IL2CPP do Unity direto no navegador, com busca profunda e exportação em ZIP.",
+    highlights: [
+      "Auto-scanner de pastas para DLLs .NET, HybridCLR, IL2CPP e AssetBundles",
+      "Decompilação CIL e x86-64 em Web Worker sem travar a interface",
+      "Busca profunda por strings, chamadas e campos + exportação .zip (DEFLATE)",
+    ],
+    tags: ["C#", "Unity", "IL2CPP", ".NET", "Web Worker"],
+    href: "/ferramentas/il2cpp-studio/",
+    external: false,
+    icon: "code",
+    accent: "violet",
+  },
+  {
+    slug: "editor-de-mapas",
+    name: "Editor de Mapa SVG",
+    shortTitle: "Editor de Mapa",
+    kind: "tool",
+    category: "Jogos & Mapas",
+    status: "ativo",
+    featured: true,
+    description:
+      "Crie grafos de tabuleiros sem grade sobre qualquer imagem, modelando casas conectáveis, caminhos retos ou curvas Bézier, linha de visão e exportação JSON/SVG.",
+    highlights: [
+      "Caminhos retos, curvas quadráticas e curvas S com casas distribuídas",
+      "Simulador tático ao vivo de movimentação, linha de visão e área",
+      "Exportação de camada limpa em SVG e grafo compilado em JSON",
+    ],
+    tags: ["SVG", "Bézier", "Grafos", "Board Games"],
+    
+    href: "/ferramentas/editor-de-mapas/",
+    external: false,
+    icon: "layers",
+    accent: "emerald",
+  },
 ];
 
 export function getFeaturedProjects() {

@@ -26,7 +26,13 @@
     }
     if (sh === 'triangle') return `M ${w / 2} 0 L ${w} ${h} L 0 ${h} Z`;
     if (sh === 'diamond') return `M ${w / 2} 0 L ${w} ${h / 2} L ${w / 2} ${h} L 0 ${h / 2} Z`;
-    if (sh === 'line') return `M 0 ${h / 2} L ${w} ${h / 2}`;
+    if (sh === 'line') {
+      const sx = Number.isFinite(Number(el.lineStartX)) ? Number(el.lineStartX) * w : 0;
+      const sy = Number.isFinite(Number(el.lineStartY)) ? Number(el.lineStartY) * h : h / 2;
+      const ex = Number.isFinite(Number(el.lineEndX)) ? Number(el.lineEndX) * w : w;
+      const ey = Number.isFinite(Number(el.lineEndY)) ? Number(el.lineEndY) * h : h / 2;
+      return `M ${sx} ${sy} L ${ex} ${ey}`;
+    }
     if (sh === 'arrow') {
       return `M 0 ${h * 0.28} L ${w * 0.62} ${h * 0.28} L ${w * 0.62} 0 L ${w} ${h / 2} L ${w * 0.62} ${h} L ${w * 0.62} ${h * 0.72} L 0 ${h * 0.72} Z`;
     }

@@ -495,6 +495,23 @@
   margin-left: auto;
 }
 
+.slidepdf-app #tbGroupText {
+  order: 1;
+}
+
+.slidepdf-app .tb-hint,
+.slidepdf-app .tb-pdf-banner {
+  order: 3;
+}
+
+.slidepdf-app #tbGroupStyle {
+  order: 2;
+}
+
+.slidepdf-app .tb-right {
+  order: 4;
+}
+
 .slidepdf-app .tb-hint {
   gap: 6px;
   opacity: 0.85;
@@ -784,11 +801,6 @@
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-}
-
-.slidepdf-app .sidebar-l.collapsed,
-.slidepdf-app .sidebar-r.collapsed {
-  display: none;
 }
 
 .slidepdf-app .side-hd {
@@ -1282,6 +1294,11 @@
   -webkit-user-select: text;
 }
 
+.slidepdf-app #inlineEditor > div + div,
+.slidepdf-app #inlineEditor > p + p {
+  margin-block-start: var(--paragraph-spacing-before, 0px);
+}
+
 .slidepdf-app #marqueeBox {
   position: fixed;
   border: 1px solid var(--ac);
@@ -1320,63 +1337,12 @@
   overflow: hidden;
 }
 
-.slidepdf-app .gs-drawer-hd {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 12px 6px 16px;
-}
-
 .slidepdf-app .gs-drawer-title {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
   color: var(--text);
   letter-spacing: -0.01em;
-}
-
-/* Abas Material 3 com indicador inferior azul */
-.slidepdf-app .tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  padding: 0 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel);
-}
-
-.slidepdf-app .tab {
-  position: relative;
-  padding: 9px 4px 10px;
-  text-align: center;
-  font-weight: 500;
-  font-size: 12px;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  color: var(--muted);
-  transition: color .14s ease, background .14s ease;
-}
-
-.slidepdf-app .tab:hover {
-  color: var(--text);
-  background: var(--hover);
-  border-radius: 8px 8px 0 0;
-}
-
-.slidepdf-app .tab.active {
-  color: var(--ac);
-  font-weight: 600;
-}
-
-.slidepdf-app .tab.active::after {
-  content: '';
-  position: absolute;
-  left: 16%;
-  right: 16%;
-  bottom: 0;
-  height: 2.5px;
-  border-radius: 99px 99px 0 0;
-  background: var(--ac);
 }
 
 .slidepdf-app .tab-body {
@@ -1386,109 +1352,6 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-/* Estado vazio amigável estilo Google Workspace */
-.slidepdf-app .gs-empty-state {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.slidepdf-app .gs-empty-hero {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px;
-  border-radius: 14px;
-  background: var(--panel2);
-  border: 1px solid var(--border);
-}
-
-.slidepdf-app .gs-empty-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: var(--ac-bg);
-  color: var(--ac);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.slidepdf-app .gs-empty-title {
-  display: block;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.slidepdf-app .gs-empty-sub {
-  margin: 3px 0 0;
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--muted);
-}
-
-.slidepdf-app .gs-quick-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.slidepdf-app .gs-quick-card {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  cursor: pointer;
-  text-align: left;
-  transition: background .14s ease, border-color .14s ease, transform .12s ease, box-shadow .14s ease;
-}
-
-.slidepdf-app .gs-quick-card:hover {
-  border-color: var(--border-strong);
-  background: var(--panel2);
-  box-shadow: var(--shadow-sm);
-  transform: translateY(-1px);
-}
-
-.slidepdf-app .gs-quick-ic {
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.slidepdf-app .gs-quick-txt {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.slidepdf-app .gs-quick-txt strong {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.slidepdf-app .gs-quick-txt small {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.slidepdf-app .gs-empty-tip {
-  margin: 2px 0 0;
-  text-align: center;
-  font-size: 11px;
-  color: var(--muted);
 }
 
 .slidepdf-app .gs-sel-header {

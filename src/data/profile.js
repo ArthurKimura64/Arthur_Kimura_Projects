@@ -1,6 +1,6 @@
 /**
- * Dados pessoais e acadêmicos exibidos na página inicial do portfólio.
- * Edite este arquivo sempre que quiser atualizar sua bio, formação ou habilidades.
+ * Dados pessoais, links de contato e trajetória exibidos no portfólio.
+ * Edite este arquivo sempre que quiser atualizar sua bio, links ou habilidades.
  */
 
 export const PROFILE = {
@@ -15,6 +15,30 @@ export const PROFILE = {
   photoSrc: "/imagens/foto_Issao_200x200.jpg",
   photoAlt: "Foto de Arthur Issao Kimura",
 };
+
+/**
+ * Preencha com seus links reais. Qualquer item com `href: ""` fica oculto automaticamente.
+ */
+export const CONTACT_LINKS = [
+  {
+    id: "github",
+    label: "GitHub",
+    href: "https://github.com/SEU-USUARIO",
+    external: true,
+  },
+  {
+    id: "linkedin",
+    label: "LinkedIn",
+    href: "https://www.linkedin.com/in/SEU-PERFIL/",
+    external: true,
+  },
+  {
+    id: "email",
+    label: "E-mail",
+    href: "mailto:seuemail@exemplo.com",
+    external: false,
+  },
+];
 
 export const ACHIEVEMENTS = [
   {
@@ -73,20 +97,56 @@ export const SKILL_GROUPS = [
     category: "Linguagens de Programação",
     icon: "code",
     skills: [
-      { name: "Python", level: "Avançado", score: 5 },
-      { name: "JavaScript", level: "Intermediário+", score: 4 },
-      { name: "C", level: "Intermediário+", score: 4 },
-      { name: "Java", level: "Intermediário", score: 3 },
+      {
+        name: "Python",
+        level: "Foco principal",
+        context: "Automação, lógica algorítmica e manipulação de dados.",
+      },
+      {
+        name: "JavaScript",
+        level: "Projetos web",
+        context: "Editores interativos em SVG/Canvas, Web Workers e parsers binários.",
+      },
+      {
+        name: "C",
+        level: "Base acadêmica",
+        context: "Estruturas de dados, ponteiros e fundamentos de memória.",
+      },
+      {
+        name: "Java & C#",
+        level: "Orientação a objetos",
+        context: "Modelagem de sistemas, estudo de Unity e arquitetura modular.",
+      },
     ],
   },
   {
     category: "Web & Dados",
     icon: "database",
     skills: [
-      { name: "JSON", level: "Intermediário+", score: 4 },
-      { name: "HTML & CSS", level: "Intermediário", score: 3 },
-      { name: "React & Next.js", level: "Em prática", score: 3 },
-      { name: "MySQL", level: "Básico / Intermediário", score: 2 },
+      {
+        name: "React & Next.js",
+        level: "Em prática",
+        context: "Portfólio responsivo, rotas App Router e integração de ferramentas.",
+      },
+      {
+        name: "HTML, CSS & Tailwind",
+        level: "Interfaces",
+        context: "Layouts adaptáveis, temas claro/escuro e componentes acessíveis.",
+      },
+      {
+        name: "JSON & Estruturas de Dados",
+        level: "Modelagem",
+        context: "Serialização de projetos, grafos de mapas e persistência local.",
+      },
+      {
+        name: "MySQL",
+        level: "Banco de dados",
+        context: "Modelagem relacional e consultas SQL básicas e intermediárias.",
+      },
     ],
   },
 ];
+
+export function getActiveContacts() {
+  return CONTACT_LINKS.filter((item) => Boolean(item.href && item.href.trim()));
+}

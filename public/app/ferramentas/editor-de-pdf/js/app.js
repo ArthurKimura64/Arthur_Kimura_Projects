@@ -268,18 +268,9 @@
       S.sel = [];
       S.cropId = null;
       fonts.refreshFontSelects();
-    renderThemePresetsUI();
-    App.docsManager?.syncHeaderUI?.();
-      if (window.innerWidth <= 820) {
-      $('pagesSidebar')?.classList.add('collapsed');
-      $('btnTogglePages')?.classList.remove('active');
-      $('inspectorSidebar')?.classList.add('collapsed');
-    }
-    const inspClosed = Boolean($('inspectorSidebar')?.classList.contains('collapsed'));
-    $('btnFormatDrawer')?.classList.toggle('active', !inspClosed);
-    $('btnToggleInspector')?.classList.toggle('active', !inspClosed);
-
-    render.renderAll();
+      renderThemePresetsUI();
+      App.docsManager?.syncHeaderUI?.();
+      render.renderAll();
       fitZoom();
       storage.scheduleSave();
       toast('Projeto carregado!');
@@ -607,8 +598,6 @@
       if (openInEditor) {
         const mergedFile = new File([res.bytes], `${safeName}.pdf`, { type: 'application/pdf' });
         $('mergePdfModal')?.classList.add('hidden');
-        $('docsModal')?.classList.add('hidden');
-        $('exportImagesModal')?.classList.add('hidden');
         await importPdfFile(mergedFile);
       } else {
         const url = URL.createObjectURL(new Blob([res.bytes], { type: 'application/pdf' }));
@@ -1648,7 +1637,6 @@
     });
 
     $('templatesModal')?.classList.add('hidden');
-        $('mergePdfModal')?.classList.add('hidden');
     fonts.refreshFontSelects();
     renderThemePresetsUI();
     render.renderAll();
@@ -1706,7 +1694,7 @@
     const elsHtml = allVis
       .map(
         (el) =>
-          `<div style="position:absolute;left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;transform:rotate(${el.rotation || 0}deg);">${render.renderElInner(el, S.present.idx)}</div>`
+          `<div style="position:absolute;left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;transform:rotate(${el.rotation || 0}deg);">${render.renderElInner(el, S.present.idx, 'pr')}</div>`
       )
       .join('');
 
@@ -1752,7 +1740,7 @@
             ${allVis
               .map(
                 (el) =>
-                  `<div style="position:absolute;left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;transform:rotate(${el.rotation || 0}deg);">${render.renderElInner(el, idx)}</div>`
+                  `<div style="position:absolute;left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;transform:rotate(${el.rotation || 0}deg);">${render.renderElInner(el, idx, 'pg')}</div>`
               )
               .join('')}
           </div>
@@ -1917,7 +1905,7 @@
       storage.scheduleSave();
     });
 
-    on('btnPresent', 'click', startPresentation);
+    on('btnPresent', 'click', () => App.presentation?.start?.());
     on('btnPreviewPdf', 'click', () => openPdfPreview(true));
     on('btnExport', 'click', () => { render.commitActiveControl(); render.closeInline(); pdfExporter.exportPDF(); });
 
@@ -2050,7 +2038,6 @@
     );
 
     const closeLayersModal = () => $('layersModal')?.classList.add('hidden');
-        $('templatesModal')?.classList.add('hidden');
     on('closeLayersModal', 'click', closeLayersModal);
     on('btnCloseLayersFt', 'click', closeLayersModal);
     listen($('layersModal'), 'click', (e) => {
@@ -2062,7 +2049,6 @@
       $('shortcutsModal')?.classList.remove('hidden');
     });
     const closeShortcuts = () => $('shortcutsModal')?.classList.add('hidden');
-        $('layersModal')?.classList.add('hidden');
     on('closeShortcuts', 'click', closeShortcuts);
     on('btnCloseShortcutsFt', 'click', closeShortcuts);
     listen($('shortcutsModal'), 'click', (e) => {
@@ -2434,6 +2420,8 @@
     [['L', 'left'], ['C', 'center'], ['R', 'right']].forEach(([k, v]) =>
       on(`tbAlign${k}`, 'click', () => render.mutateSel((el) => { el.align = v; el.fieldAlign = v; }))
     );
+    on('tbAlignJ', 'click', () => render.mutateSel((el) => { el.align = 'justify'; }));
+    onSel('tbVAlign', (v) => render.mutateSel((el) => { el.vAlign = v; }));
     on('tbFill', 'input', (e) => render.mutateSel((el) => { el.fill = e.target.value; el.fillTransparent = false; }, false, { fast: true }));
     on('tbFillNone', 'click', () => render.mutateSel((el) => { el.fillTransparent = true; }));
     on('tbBorder', 'input', (e) => render.mutateSel((el) => { el.stroke = e.target.value; el.strokeTransparent = false; if (!el.strokeWidth) el.strokeWidth = 1; }, false, { fast: true }));
@@ -2464,17 +2452,6 @@
   }
 
   function bindInspectorEvents() {
-    document.querySelectorAll('.tab').forEach((tabBtn) =>
-      listen(tabBtn, 'click', () => {
-        document.querySelectorAll('.tab').forEach((x) => {
-          const isActive = x === tabBtn;
-          x.classList.toggle('active', isActive);
-          x.setAttribute('aria-selected', String(isActive));
-        });
-        ['props', 'page', 'layers'].forEach((n) => $(`tab-${n}`)?.classList.toggle('hidden', tabBtn.dataset.tab !== n));
-      })
-    );
-
     on('pLock', 'click', () => toggleBoolProp('locked', { allowLocked: true }));
     on('pDup', 'click', dupSel);
     on('pDel', 'click', delSel);
@@ -3040,6 +3017,7 @@
     onSel('pListType', (v) => render.mutateSel((el) => { el.listType = v; }));
     onSel('pVAlign', (v) => render.mutateSel((el) => { el.vAlign = v; }));
     onNum('pLineHeight', (v) => { if (v > 0) render.mutateSel((el) => { el.lineHeight = clamp(v, 0.5, 4); }, false, { fast: true }); });
+    onNum('pParagraphSpacingBefore', (v) => render.mutateSel((el) => { el.paragraphSpacingBefore = clamp(v, 0, 80); }, false, { fast: true }));
     onNum('pLetterSpacing', (v) => render.mutateSel((el) => { el.letterSpacing = clamp(v, -10, 50); }, false, { fast: true }));
     on('pHighlight', 'input', (e) => applyRichColorOrWhole(e.target.value, true));
     on('pHighlightNone', 'click', () => applyRichColorOrWhole('transparent', true));
@@ -3060,6 +3038,7 @@
     onSel('pBorderStyle', (v) => render.mutateSel((el) => { el.borderStyle = v; }));
 
     on('pShadowOn', 'change', (e) => render.mutateSel((el) => { el.shadowOn = e.target.checked; }));
+    on('pShadowAboveHighlight', 'change', (e) => render.mutateSel((el) => { el.shadowAboveHighlight = e.target.checked; }));
     on('pShadowColor', 'input', (e) => render.mutateSel((el) => { el.shadowColor = e.target.value; el.shadowOn = true; }, false, { fast: true }));
     onNum('pShadowBlur', (v) => render.mutateSel((el) => { el.shadowBlur = clamp(v, 0, 40); }, false, { fast: true }));
     onNum('pShadowX', (v) => render.mutateSel((el) => { el.shadowX = clamp(v, -30, 30); }, false, { fast: true }));
@@ -3683,7 +3662,6 @@
 
     on('btnOcrCancel', 'click', () => {
       App.pdfOcr?.cancelOcr?.();
-    App.docsManager?.cancelPendingTimers?.();
       toast('Cancelando OCR...');
     });
 
@@ -3834,33 +3812,8 @@
       toast('Texto OCR inserido na folha!');
     });
 
-    on('presPrev', 'click', (e) => { e.stopPropagation(); goPresentSlide(-1); });
-    on('presNext', 'click', (e) => { e.stopPropagation(); goPresentSlide(1); });
-    on('presExit', 'click', (e) => { e.stopPropagation(); exitPresentation(); });
-    on('presTransition', 'change', (e) => { S.present.transition = e.target.value; });
-    on('presLaserBtn', 'click', (e) => { e.stopPropagation(); S.present.laser = !S.present.laser; syncPresentOverlays(); });
-    on('presBlackBtn', 'click', (e) => { e.stopPropagation(); S.present.curtain = S.present.curtain === 'black' ? '' : 'black'; syncPresentOverlays(); });
-    on('presNotesBtn', 'click', (e) => { e.stopPropagation(); S.present.notes = !S.present.notes; syncPresentOverlays(); });
-    on('presGridBtn', 'click', (e) => { e.stopPropagation(); S.present.grid = !S.present.grid; syncPresentOverlays(); renderPresentGrid(); });
-    listen($('presentViewport'), 'click', () => {
-      if (S.present.curtain) { S.present.curtain = ''; syncPresentOverlays(); return; }
-      goPresentSlide(1);
-    });
-    listen($('presentOverlay'), 'pointermove', (e) => {
-      if (!S.present.active) return;
-      const ov = $('presentOverlay');
-      ov.classList.add('bar-visible');
-      clearTimeout(presBarTimer);
-      presBarTimer = setTimeout(() => ov.classList.remove('bar-visible'), 1800);
-      if (S.present.laser && $('presentLaser')) {
-        $('presentLaser').style.transform = `translate(${e.clientX - 7}px, ${e.clientY - 7}px)`;
-      }
-    });
-    document.addEventListener('fullscreenchange', () => {
-      if (S.present.active && !document.fullscreenElement) exitPresentation();
-    }, evOpts);
-
     on('btnFonts', 'click', () => { render.commitActiveControl(); render.closeInline(); fonts.renderFontsModal(); $('fontsModal')?.classList.remove('hidden'); });
+    on('btnFontsToolbar', 'click', () => { render.commitActiveControl(); render.closeInline(); fonts.renderFontsModal(); $('fontsModal')?.classList.remove('hidden'); });
     on('closeFonts', 'click', () => $('fontsModal')?.classList.add('hidden'));
     listen($('fontsModal'), 'click', (e) => { if (e.target === $('fontsModal')) $('fontsModal').classList.add('hidden'); });
     on('fontDrop', 'click', () => $('inFont')?.click());
@@ -4349,49 +4302,13 @@
 
     window.addEventListener('keydown', (e) => {
       if (S.present.active) {
-        const key = e.key;
-        if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(key)) {
-          e.preventDefault();
-          if (!S.present.grid) goPresentSlide(1);
-        } else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(key)) {
-          e.preventDefault();
-          if (!S.present.grid) goPresentSlide(-1);
-        } else if (key === 'Home') {
-          e.preventDefault();
-          S.present.idx = 0;
-          renderPresentSlide(-1);
-        } else if (key === 'End') {
-          e.preventDefault();
-          S.present.idx = S.doc.pages.length - 1;
-          renderPresentSlide(1);
-        } else if (key.toLowerCase() === 'l') {
-          S.present.laser = !S.present.laser;
-          syncPresentOverlays();
-        } else if (key.toLowerCase() === 'b') {
-          S.present.curtain = S.present.curtain === 'black' ? '' : 'black';
-          syncPresentOverlays();
-        } else if (key.toLowerCase() === 'w') {
-          S.present.curtain = S.present.curtain === 'white' ? '' : 'white';
-          syncPresentOverlays();
-        } else if (key.toLowerCase() === 'n') {
-          S.present.notes = !S.present.notes;
-          syncPresentOverlays();
-        } else if (key.toLowerCase() === 'g') {
-          S.present.grid = !S.present.grid;
-          syncPresentOverlays();
-          renderPresentGrid();
-        } else if (key === 'Escape') {
-          e.preventDefault();
-          if (S.present.grid) { S.present.grid = false; syncPresentOverlays(); renderPresentGrid(); }
-          else if (S.present.curtain) { S.present.curtain = ''; syncPresentOverlays(); }
-          else exitPresentation();
-        }
+        App.presentation?.handleKeyDown?.(e);
         return;
       }
 
       if (e.key === 'F5') {
         e.preventDefault();
-        startPresentation();
+        App.presentation?.start?.();
         return;
       }
 
@@ -4487,6 +4404,11 @@
         $('mailMergeModal')?.classList.add('hidden');
         $('pdfOcrModal')?.classList.add('hidden');
         $('shortcutsModal')?.classList.add('hidden');
+        $('layersModal')?.classList.add('hidden');
+        $('templatesModal')?.classList.add('hidden');
+        $('mergePdfModal')?.classList.add('hidden');
+        $('docsModal')?.classList.add('hidden');
+        $('exportImagesModal')?.classList.add('hidden');
         $('ocrScanBox')?.classList.add('hidden');
         S.textSelection = null;
         closePdfPreview();
@@ -4546,7 +4468,7 @@
 
     window.addEventListener('resize', () => {
       render.renderRulers();
-      if (S.present.active) renderPresentSlide(0);
+      if (S.present.active) App.presentation?.renderSlide?.(0);
     }, evOpts);
 
     if (window.ResizeObserver && $('viewport')?.parentElement) {
@@ -4642,7 +4564,6 @@
 
   function unmount() {
     clearTimeout(fitZoomTimer);
-    clearTimeout(presBarTimer);
     fitZoomTimer = null;
 
     if (mountAbort) {
@@ -4654,13 +4575,17 @@
       mountResizeObserver = null;
     }
 
-    if (S.present.active) exitPresentation(true);
+    if (S.present.active) App.presentation?.exit?.(true);
     closePdfPreview();
     render.hideFloatingTextBar?.();
     render.closeInline?.(true);
     App.pdfOcr?.cancelOcr?.();
+    App.docsManager?.cancelPendingTimers?.();
     storage.flushSaveSync?.();
     $('colorPop')?.remove();
+
+    document.querySelectorAll('link[data-gf-family]').forEach((lnk) => lnk.remove());
+    S.gfCssLoaded?.clear?.();
 
     S.spaceDown = false;
     S.altDown = false;
@@ -4682,13 +4607,13 @@
     }
     if (signal.aborted) return;
 
-    // Sincroniza tema inicial com o site (ak_theme), adotando modo claro Google por padrão
+    // Sincroniza tema inicial com o site ou com a preferência do sistema
     try {
       const siteTheme = localStorage.getItem('ak_theme');
       if (siteTheme === 'light' || siteTheme === 'dark') {
         S.prefs.darkMode = siteTheme === 'dark';
-      } else if (!localStorage.getItem(CONST.STORAGE_PREFS)) {
-        S.prefs.darkMode = false;
+      } else {
+        S.prefs.darkMode = document.documentElement.dataset.theme === 'dark';
       }
     } catch {}
 
@@ -4717,28 +4642,42 @@
       });
     }
 
+    window.addEventListener('beforeunload', storage.flushSaveSync, { signal });
+    window.addEventListener('pagehide', storage.flushSaveSync, { signal });
+
     fonts.refreshFontSelects();
+    renderThemePresetsUI();
+    App.docsManager?.syncHeaderUI?.();
     bindTopbarAndStatusEvents();
     bindToolRailAndToolbarEvents(signal);
     bindInspectorEvents();
     bindPageAndLayersTabEvents();
     bindModalsAndContextEvents(signal);
-    bindColorPopoverEvents(signal);
+    App.colorPicker?.init?.(signal);
+    App.presentation?.bindEvents?.(signal);
     bindFileDropAndPasteEvents(signal);
     bindKeyboardAndResizeEvents(signal);
     pointer.initPointerEngine(signal);
     initModalFocusTrap(signal);
 
-    // Garante dimensões DPR nítidas nos <canvas> das réguas recém-montados pelo React
+    if (window.innerWidth <= 820) {
+      $('pagesSidebar')?.classList.add('collapsed');
+      $('btnTogglePages')?.classList.remove('active');
+      $('inspectorSidebar')?.classList.add('collapsed');
+    }
+    const inspClosed = Boolean($('inspectorSidebar')?.classList.contains('collapsed'));
+    $('btnFormatDrawer')?.classList.toggle('active', !inspClosed);
+    $('btnToggleInspector')?.classList.toggle('active', !inspClosed);
+
     const dpr = window.devicePixelRatio || 1;
     const rH = $('rulerH');
     const rV = $('rulerV');
     if (rH) {
       rH.width = Math.max(1, Math.round(rH.getBoundingClientRect().width * dpr));
-      rH.height = Math.round(22 * dpr);
+      rH.height = Math.round(20 * dpr);
     }
     if (rV) {
-      rV.width = Math.round(22 * dpr);
+      rV.width = Math.round(20 * dpr);
       rV.height = Math.max(1, Math.round(rV.getBoundingClientRect().height * dpr));
     }
 
@@ -4771,8 +4710,8 @@
     openMergePdfModal,
     togglePageGridView,
     toggleSpeakerNotes,
-    startPresentation,
-    exitPresentation,
+    startPresentation: () => App.presentation?.start?.(),
+    exitPresentation: (skip) => App.presentation?.exit?.(skip),
   };
 
   App.mount = mount;

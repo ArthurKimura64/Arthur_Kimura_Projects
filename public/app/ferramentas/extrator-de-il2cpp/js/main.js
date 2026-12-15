@@ -88,6 +88,33 @@ const worker = new Worker(new URL('./workers/analyzer.worker.js', import.meta.ur
   type: 'module'
 });
 
+function handleWorkerFatalError(err) {
+  console.error('[IL2CPP Worker Error]', err);
+  setBusyState(false);
+  const hasProject = Boolean(state.metadata);
+  copyCodeBtn.disabled = !state.currentTypeCode;
+  exportClassBtn.disabled = !state.selectedType;
+  exportZipBtn.disabled = !hasProject;
+  exportAllBtn.disabled = !hasProject;
+  deepSearchBtn.disabled = !hasProject;
+
+  const detail =
+    err?.message ||
+    'O processo em segundo plano falhou (verifique se o arquivo é válido ou muito grande para a memória do navegador).';
+  statusBar.textContent = `Erro no analisador: ${detail}`;
+  state.logs.push(`[ERRO WORKER] ${detail}`);
+  if (state.activeView === 'logs') renderActiveView();
+}
+
+worker.onerror = (event) => {
+  event.preventDefault?.();
+  handleWorkerFatalError(event);
+};
+
+worker.onmessageerror = () => {
+  handleWorkerFatalError(new Error('Falha ao transferir dados entre o Worker e a interface.'));
+};
+
 function debounce(fn, delayMs = 120) {
   let timer = null;
   return (...args) => {
@@ -847,6 +874,8 @@ function triggerDownload(filename, blob) {
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }

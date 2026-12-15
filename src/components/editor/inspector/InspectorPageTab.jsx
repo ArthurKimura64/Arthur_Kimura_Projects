@@ -26,7 +26,7 @@ export default function InspectorPageTab() {
       </div>
 
       <button id="btnOpenTemplatesQuick" type="button" className="btn btn-o gs-tpl-cta">
-        <LayoutTemplate className="ic text-[var(--ac)]" aria-hidden="true" />
+        <LayoutTemplate className="ic text-(--ac)" aria-hidden="true" />
         <span>Galeria de Modelos &amp; Temas...</span>
       </button>
 
@@ -119,7 +119,7 @@ export default function InspectorPageTab() {
           <div className="fld"><label htmlFor="themeTitleFont" className="lbl">Fonte de Título</label><select id="themeTitleFont" className="sel" /></div>
           <div className="fld"><label htmlFor="themeBodyFont" className="lbl">Fonte de Corpo</label><select id="themeBodyFont" className="sel" /></div>
           <p className="lbl m0" style={{ fontSize: 10.5, lineHeight: 1.35 }}>
-            Alterar o tema atualiza todos os elementos vinculados na seção &quot;Vínculo com Tema Global&quot;.
+            Alterar o tema atualiza os elementos que usam as cores e fontes do documento.
           </p>
         </div>
       </details>

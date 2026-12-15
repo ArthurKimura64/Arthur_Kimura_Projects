@@ -11,38 +11,53 @@ import EditorStatusBar from "./EditorStatusBar";
 import EditorInspector from "./EditorInspector";
 import EditorOverlays from "./EditorOverlays";
 
-const EXTERNAL_SCRIPTS = [
-  {
-    id: "sp-pdf-lib",
-    src: "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js",
-  },
-  {
-    id: "sp-fontkit",
-    src: "https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js",
-  },
-  {
-    id: "sp-pako",
-    src: "https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js",
-  },
-];
-
-const ENGINE_VER = "6.1";
+const ENGINE_VER = "6.6";
 
 const ENGINE_SCRIPTS = [
-  { id: "sp-config", src: `/ferramentas/editor-de-pdf/js/config.js?v=${ENGINE_VER}` },
-  { id: "sp-storage", src: `/ferramentas/editor-de-pdf/js/storage.js?v=${ENGINE_VER}` },
-  { id: "sp-fonts", src: `/ferramentas/editor-de-pdf/js/fonts.js?v=${ENGINE_VER}` },
-  { id: "sp-templates", src: `/ferramentas/editor-de-pdf/js/templates.js?v=${ENGINE_VER}` },
-  { id: "sp-geometry", src: `/ferramentas/editor-de-pdf/js/geometry.js?v=${ENGINE_VER}` },
-  { id: "sp-render", src: `/ferramentas/editor-de-pdf/js/render.js?v=${ENGINE_VER}` },
-  { id: "sp-pointer", src: `/ferramentas/editor-de-pdf/js/pointer.js?v=${ENGINE_VER}` },
-  { id: "sp-exporter", src: `/ferramentas/editor-de-pdf/js/pdf-exporter.js?v=${ENGINE_VER}` },
-  { id: "sp-ocr", src: `/ferramentas/editor-de-pdf/js/pdf-ocr.js?v=${ENGINE_VER}` },
-  { id: "sp-docs", src: `/ferramentas/editor-de-pdf/js/docs-manager.js?v=${ENGINE_VER}` },
-  { id: "sp-app", src: `/ferramentas/editor-de-pdf/js/app.js?v=${ENGINE_VER}` },
+  { id: "sp-config", src: `/app/ferramentas/editor-de-pdf/js/config.js?v=${ENGINE_VER}` },
+  { id: "sp-rich-text", src: `/app/ferramentas/editor-de-pdf/js/rich-text.js?v=${ENGINE_VER}` },
+  { id: "sp-csv-merge", src: `/app/ferramentas/editor-de-pdf/js/csv-merge.js?v=${ENGINE_VER}` },
+  { id: "sp-storage", src: `/app/ferramentas/editor-de-pdf/js/storage.js?v=${ENGINE_VER}` },
+  { id: "sp-fonts", src: `/app/ferramentas/editor-de-pdf/js/fonts.js?v=${ENGINE_VER}` },
+  { id: "sp-font-symbols", src: `/app/ferramentas/editor-de-pdf/js/font-symbols.js?v=${ENGINE_VER}` },
+  { id: "sp-zip", src: `/app/ferramentas/editor-de-pdf/js/zip-pack.js?v=${ENGINE_VER}` },
+  { id: "sp-templates", src: `/app/ferramentas/editor-de-pdf/js/templates.js?v=${ENGINE_VER}` },
+  { id: "sp-geometry", src: `/app/ferramentas/editor-de-pdf/js/geometry.js?v=${ENGINE_VER}` },
+  { id: "sp-render", src: `/app/ferramentas/editor-de-pdf/js/render.js?v=${ENGINE_VER}` },
+  { id: "sp-pointer", src: `/app/ferramentas/editor-de-pdf/js/pointer.js?v=${ENGINE_VER}` },
+  { id: "sp-color-picker", src: `/app/ferramentas/editor-de-pdf/js/color-picker.js?v=${ENGINE_VER}` },
+  { id: "sp-presentation", src: `/app/ferramentas/editor-de-pdf/js/presentation.js?v=${ENGINE_VER}` },
+  { id: "sp-exporter", src: `/app/ferramentas/editor-de-pdf/js/pdf-exporter.js?v=${ENGINE_VER}` },
+  { id: "sp-ocr", src: `/app/ferramentas/editor-de-pdf/js/pdf-ocr.js?v=${ENGINE_VER}` },
+  { id: "sp-docs", src: `/app/ferramentas/editor-de-pdf/js/docs-manager.js?v=${ENGINE_VER}` },
+  { id: "sp-app", src: `/app/ferramentas/editor-de-pdf/js/app.js?v=${ENGINE_VER}` },
 ];
 
 const scriptPromises = new Map();
+let vendorLibsPromise = null;
+
+function loadBundledVendorLibs() {
+  if (window.PDFLib && window.fontkit && window.pako) {
+    return Promise.resolve();
+  }
+  if (!vendorLibsPromise) {
+    vendorLibsPromise = Promise.all([
+      import("pdf-lib"),
+      import("@pdf-lib/fontkit"),
+      import("pako"),
+    ])
+      .then(([pdfLibMod, fontkitMod, pakoMod]) => {
+        window.PDFLib = pdfLibMod;
+        window.fontkit = fontkitMod.default || fontkitMod;
+        window.pako = pakoMod.default || pakoMod;
+      })
+      .catch((err) => {
+        vendorLibsPromise = null;
+        throw err;
+      });
+  }
+  return vendorLibsPromise;
+}
 
 function loadScriptOnce({ id, src }) {
   const cacheKey = `${id}::${src}`;
@@ -99,10 +114,7 @@ export default function SlidePdfEditor() {
 
     async function initEngine() {
       try {
-        for (const item of EXTERNAL_SCRIPTS) {
-          if (cancelled) return;
-          await loadScriptOnce(item);
-        }
+        await loadBundledVendorLibs();
         for (const item of ENGINE_SCRIPTS) {
           if (cancelled) return;
           await loadScriptOnce(item);
@@ -161,19 +173,19 @@ export default function SlidePdfEditor() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed inset-0 z-[150] flex flex-col items-center justify-center gap-3 bg-[var(--bg)]/95 backdrop-blur-xs"
+          className="fixed inset-0 z-150 flex flex-col items-center justify-center gap-3 bg-(--bg)/95 backdrop-blur-xs"
         >
           {loadError ? (
-            <div className="max-w-md rounded-2xl border border-[var(--border)] bg-[var(--panel)] p-6 text-center shadow-lg">
-              <p className="text-sm font-semibold text-[var(--danger)]">
+            <div className="max-w-md rounded-2xl border border-(--border) bg-(--panel) p-6 text-center shadow-lg">
+              <p className="text-sm font-semibold text-(--danger)">
                 Não foi possível carregar o editor
               </p>
-              <p className="mt-1 text-xs text-[var(--muted)]">{loadError}</p>
+              <p className="mt-1 text-xs text-(--muted)">{loadError}</p>
             </div>
           ) : (
             <>
-              <Loader2 className="h-7 w-7 animate-spin text-[var(--ac)]" aria-hidden="true" />
-              <p className="text-xs font-medium text-[var(--muted)]">
+              <Loader2 className="h-7 w-7 animate-spin text-(--ac)" aria-hidden="true" />
+              <p className="text-xs font-medium text-(--muted)">
                 Abrindo SlidePDF Studio...
               </p>
             </>

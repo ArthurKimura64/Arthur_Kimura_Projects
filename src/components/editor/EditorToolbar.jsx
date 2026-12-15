@@ -2,6 +2,7 @@
 
 import {
   AlignCenter,
+  AlignJustify,
   AlignLeft,
   AlignRight,
   ArrowUpRight,
@@ -198,6 +199,15 @@ export default function EditorToolbar() {
               title="Fonte"
               aria-label="Fonte"
             />
+            <button
+              id="btnFontsToolbar"
+              type="button"
+              className="btn btn-ic gs-tb-btn"
+              title="Adicionar ou gerenciar fontes"
+              aria-label="Adicionar ou gerenciar fontes"
+            >
+              <Plus className="ic" aria-hidden="true" />
+            </button>
 
             <div className="gs-size-stepper" role="group" aria-label="Tamanho da fonte">
               <button
@@ -257,13 +267,21 @@ export default function EditorToolbar() {
             <button id="tbAlignR" type="button" className="btn btn-ic gs-tb-btn" title="Alinhar à direita" aria-label="Alinhar à direita">
               <AlignRight className="ic" aria-hidden="true" />
             </button>
+            <button id="tbAlignJ" type="button" className="btn btn-ic gs-tb-btn" title="Justificar texto" aria-label="Justificar texto">
+              <AlignJustify className="ic" aria-hidden="true" />
+            </button>
+            <select id="tbVAlign" className="sel gs-tb-sel" style={{ width: 76 }} title="Alinhamento vertical" aria-label="Alinhamento vertical" defaultValue="top">
+              <option value="top">Topo</option>
+              <option value="middle">Meio</option>
+              <option value="bottom">Base</option>
+            </select>
           </div>
 
           {/* 6. Preenchimento e Borda compactos (ícone + cor + transparente) */}
           <div id="tbGroupStyle" className="group hidden">
             <div className="sep" role="separator" />
             <div className="color-pair" title="Cor de preenchimento (Fundo)">
-              <PaintBucket className="ic ic-xs text-[var(--muted)]" aria-hidden="true" />
+              <PaintBucket className="ic ic-xs text-(--muted)" aria-hidden="true" />
               <input id="tbFill" type="color" className="col-btn" aria-label="Cor de preenchimento" defaultValue="#ffffff" />
               <button id="tbFillNone" type="button" className="btn btn-ic gs-tb-xs" title="Fundo transparente" aria-label="Fundo transparente">
                 <Ban className="ic ic-xs" aria-hidden="true" />
@@ -271,7 +289,7 @@ export default function EditorToolbar() {
             </div>
 
             <div className="color-pair" title="Cor da borda">
-              <Square className="ic ic-xs text-[var(--muted)]" aria-hidden="true" />
+              <Square className="ic ic-xs text-(--muted)" aria-hidden="true" />
               <input id="tbBorder" type="color" className="col-btn" aria-label="Cor da borda" defaultValue="#1e293b" />
               <button id="tbBorderNone" type="button" className="btn btn-ic gs-tb-xs" title="Sem borda" aria-label="Sem borda">
                 <Ban className="ic ic-xs" aria-hidden="true" />

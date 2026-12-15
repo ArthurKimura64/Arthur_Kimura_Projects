@@ -1,7 +1,7 @@
 /**
- * SyntaxHighlighter.js (Etapa 7)
+ * SyntaxHighlighter.js
  * Colorizador C# leve em passada única (zero dependências).
- * Para arquivos muito grandes (> 250 KB), retorna texto escapado sem spans
+ * Para arquivos muito grandes (> 260 KB), retorna texto escapado sem spans
  * para manter a renderização instantânea no navegador.
  */
 
@@ -23,7 +23,9 @@ export function escapeHtml(str) {
   return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function highlightCSharp(code, searchQuery = '') {
@@ -75,7 +77,9 @@ function applySearchHighlight(html, query) {
   const q = (query || '').trim();
   if (!q || q.length < 2) return html;
   const escapedQ = escapeHtml(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // Evita casar dentro de tags HTML (<span class="...">)
-  const re = new RegExp(`(<[^>]+>)|(${escapedQ})`, 'gi');
-  return html.replace(re, (match, tag, hit) => (tag ? tag : `<mark class="find-hit">${hit}</mark>`));
+  // Ordem intencional: ignora tags HTML, casa a busca (inclusive com <, >, & ou aspas) e ignora entidades HTML soltas
+  const re = new RegExp(`(<[^>]+>)|(${escapedQ})|(&[a-zA-Z0-9#]+;)`, 'gi');
+  return html.replace(re, (match, tag, hit, entity) =>
+    tag || entity ? match : `<mark class="find-hit">${hit}</mark>`
+  );
 }

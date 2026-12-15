@@ -461,9 +461,6 @@
     scheduleSave();
   }
 
-  window.addEventListener('beforeunload', flushSaveSync);
-  window.addEventListener('pagehide', flushSaveSync);
-
   App.storage = {
     openIDB,
     idbOp,

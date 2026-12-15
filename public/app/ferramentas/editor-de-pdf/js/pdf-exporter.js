@@ -728,6 +728,12 @@
       page.pushOperators(popGraphicsState());
     };
 
+    const STD_UNICODE_MAP = {
+      Helvetica: 'Inter',
+      Times: 'Merriweather',
+      Courier: 'Courier Prime',
+    };
+
     const getPdfFont = async (family, bold, italic) => {
       const fam = family || 'Helvetica';
       const w = bold ? 700 : 400;
@@ -735,7 +741,9 @@
       const key = `${fam}::${w}::${st}`;
       if (fontMap[key]) return fontMap[key];
 
-      if (CONST.STD_FONTS.includes(fam)) {
+      const isAcroFieldFont = fullFontKeys.has(key);
+      let effectiveFam = fam;
+      if (CONST.STD_FONTS.includes(fam) && !isAcroFieldFont) {
         const map = {
           Helvetica: [StandardFonts.Helvetica, StandardFonts.HelveticaBold, StandardFonts.HelveticaOblique, StandardFonts.HelveticaBoldOblique],
           Times: [StandardFonts.TimesRoman, StandardFonts.TimesRomanBold, StandardFonts.TimesRomanItalic, StandardFonts.TimesRomanBoldItalic],
@@ -744,11 +752,14 @@
         const font = await pdf.embedFont(map[fam][(bold ? 1 : 0) + (italic ? 2 : 0)]);
         return (fontMap[key] = { font, fauxBold: false, fauxItalic: false });
       }
+      if (CONST.STD_FONTS.includes(fam)) {
+        effectiveFam = STD_UNICODE_MAP[fam] || 'Inter';
+      }
 
       let bytes = null;
       let fauxBold = false;
       let fauxItalic = false;
-      const locs = S.localFonts[fam];
+      const locs = S.localFonts[effectiveFam];
 
       if (locs?.length) {
         const fb =
@@ -761,20 +772,24 @@
         fauxBold = bold && fb.weight < 600;
         fauxItalic = italic && fb.style !== 'italic';
       } else {
-        bytes = await fonts.fetchGoogleFontBytes(fam, w, st);
+        bytes = await fonts.fetchGoogleFontBytes(effectiveFam, w, st);
         if (!bytes && bold && italic) {
-          bytes = await fonts.fetchGoogleFontBytes(fam, 700, 'normal');
+          bytes = await fonts.fetchGoogleFontBytes(effectiveFam, 700, 'normal');
           if (bytes) fauxItalic = true;
         }
         if (!bytes && (bold || italic)) {
-          bytes = await fonts.fetchGoogleFontBytes(fam, 400, 'normal');
+          bytes = await fonts.fetchGoogleFontBytes(effectiveFam, 400, 'normal');
           fauxBold = bold;
           fauxItalic = italic;
         }
       }
 
       if (bytes) {
-        const useSubset = !fullFontKeys.has(key);
+        if (App.fontSymbols?.patchFontWithSymbols) {
+          bytes = await App.fontSymbols.patchFontWithSymbols(bytes, `${effectiveFam}::${w}::${st}`);
+        }
+
+        const useSubset = !isAcroFieldFont;
         try {
           return (fontMap[key] = { font: await pdf.embedFont(bytes, { subset: useSubset }), fauxBold, fauxItalic });
         } catch {
@@ -908,16 +923,26 @@
         if (Array.isArray(el.runs) && el.runs.length && App.richText) {
           const paragraphs = App.richText.resolveRunsForDisplay(el, pageIdx, curMergeRow, curRowInfo);
           const wrappedLines = [];
+          const paragraphGap = clamp(Number(el.paragraphSpacingBefore) || 0, 0, 80);
 
-          for (const para of paragraphs) {
+          for (let paraIdx = 0; paraIdx < paragraphs.length; paraIdx += 1) {
+            const para = paragraphs[paraIdx];
             if (!para.length) {
               const baseSz = Number(el.fontSize) || 14;
-              wrappedLines.push({ segs: [], totalW: 0, maxSize: baseSz, lh: baseSz * lhMult });
+              wrappedLines.push({
+                segs: [],
+                totalW: 0,
+                maxSize: baseSz,
+                lh: baseSz * lhMult,
+                before: paraIdx ? paragraphGap : 0,
+                lastInParagraph: true,
+              });
               continue;
             }
 
             let curLine = [];
             let curW = 0;
+            let pendingBefore = paraIdx ? paragraphGap : 0;
 
             const flushLine = () => {
               // Remove espaço solto ao final da linha quebrada
@@ -926,7 +951,14 @@
                 curW -= popped.width;
               }
               const maxSz = curLine.reduce((m, s) => Math.max(m, s.size), Number(el.fontSize) || 14);
-              wrappedLines.push({ segs: curLine, totalW: Math.max(0, curW), maxSize: maxSz, lh: maxSz * lhMult });
+              wrappedLines.push({
+                segs: curLine,
+                totalW: Math.max(0, curW),
+                maxSize: maxSz,
+                lh: maxSz * lhMult,
+                before: pendingBefore,
+              });
+              pendingBefore = 0;
               curLine = [];
               curW = 0;
             };
@@ -987,16 +1019,18 @@
               for (const tok of tokens) pushToken(tok, meta);
             }
             flushLine();
+            if (wrappedLines.length) wrappedLines[wrappedLines.length - 1].lastInParagraph = true;
           }
 
           if (!wrappedLines.length) return;
-          const totalH = wrappedLines.reduce((sum, l) => sum + l.lh, 0);
+          const totalH = wrappedLines.reduce((sum, l) => sum + l.lh + (l.before || 0), 0);
           let cursorY = el.y + CONST.TEXT_PAD_Y;
           if (el.vAlign === 'middle') cursorY = el.y + (el.h - totalH) / 2;
           else if (el.vAlign === 'bottom') cursorY = el.y + el.h - CONST.TEXT_PAD_Y - totalH;
 
           withRot(page, pData.h, el, () => {
             for (const line of wrappedLines) {
+              cursorY += line.before || 0;
               const baseOff = (line.lh - line.maxSize) / 2 + line.maxSize * 0.82;
               const ly = pData.h - (cursorY + baseOff);
               cursorY += line.lh;
@@ -1005,14 +1039,19 @@
               let lx = el.x + CONST.TEXT_PAD_X;
               if (el.align === 'center') lx = el.x + (el.w - line.totalW) / 2;
               else if (el.align === 'right') lx = el.x + el.w - CONST.TEXT_PAD_X - line.totalW;
+              const spaceCount = line.segs.reduce((count, seg) => count + (seg.text.match(/ /g) || []).length, 0);
+              const justifyGap = el.align === 'justify' && !line.lastInParagraph && spaceCount
+                ? Math.max(0, (maxW - line.totalW) / spaceCount)
+                : 0;
 
               for (const seg of line.segs) {
+                const segWidth = seg.width + (seg.text.trim() ? 0 : justifyGap * seg.text.length);
                 if (seg.highlight) {
                   page.drawRectangle({
                     x: lx - 0.5,
-                    y: ly - seg.size * 0.2,
-                    width: seg.width + 1,
-                    height: seg.size * 1.15,
+                    y: ly - seg.size * 0.3,
+                    width: segWidth + 1,
+                    height: seg.size * 1.35,
                     color: seg.highlight,
                     opacity: op,
                   });
@@ -1022,6 +1061,16 @@
                 const sw = el.textStrokeOn ? (Number(el.textStrokeWidth) || 0.75) * 2 : seg.size * 0.035;
                 const scol = el.textStrokeOn ? toRgb(el.textStrokeColor) || rgb(0, 0, 0) : seg.color;
 
+                if (seg.highlight && seg.text.trim() && el.shadowOn && el.shadowAboveHighlight) {
+                  page.drawText(seg.text, {
+                    x: lx + (Number(el.shadowX) || 0),
+                    y: ly - (Number(el.shadowY) || 0),
+                    size: seg.size,
+                    font: seg.font,
+                    color: toRgb(el.shadowColor) || rgb(15 / 255, 23 / 255, 42 / 255),
+                    opacity: op,
+                  });
+                }
                 if (ls) page.pushOperators(PDFOperator.of('Tc', [PDFNumber.of(ls)]));
                 if (seg.fauxItalic) {
                   page.pushOperators(
@@ -1046,13 +1095,13 @@
                 if (ls) page.pushOperators(PDFOperator.of('Tc', [PDFNumber.of(0)]));
 
                 if (seg.underline) {
-                  page.drawLine({ start: { x: lx, y: ly - seg.size * 0.12 }, end: { x: lx + seg.width, y: ly - seg.size * 0.12 }, thickness: Math.max(0.6, seg.size * 0.06), color: seg.color, opacity: op });
+                  page.drawLine({ start: { x: lx, y: ly - seg.size * 0.12 }, end: { x: lx + segWidth, y: ly - seg.size * 0.12 }, thickness: Math.max(0.6, seg.size * 0.06), color: seg.color, opacity: op });
                 }
                 if (seg.strike) {
-                  page.drawLine({ start: { x: lx, y: ly + seg.size * 0.3 }, end: { x: lx + seg.width, y: ly + seg.size * 0.3 }, thickness: Math.max(0.6, seg.size * 0.06), color: seg.color, opacity: op });
+                  page.drawLine({ start: { x: lx, y: ly + seg.size * 0.3 }, end: { x: lx + segWidth, y: ly + seg.size * 0.3 }, thickness: Math.max(0.6, seg.size * 0.06), color: seg.color, opacity: op });
                 }
 
-                lx += seg.width;
+                lx += segWidth;
               }
             }
           }, el.type === 'text');
@@ -1073,27 +1122,42 @@
         const col = toRgb(el.color) || rgb(0, 0, 0);
 
         const tw = (s) => font.widthOfTextAtSize(s, size) + ls * Math.max(0, s.length - 1);
-        const lines = geom.wrapTextLines(txt, maxW, tw);
+        const paragraphGap = clamp(Number(el.paragraphSpacingBefore) || 0, 0, 80);
+        const lines = txt.split('\n').flatMap((paragraph, paraIdx) =>
+          geom.wrapTextLines(paragraph, maxW, tw).map((text, lineIdx, paragraphLines) => ({
+            text,
+            before: paraIdx > 0 && lineIdx === 0 ? paragraphGap : 0,
+            lastInParagraph: lineIdx === paragraphLines.length - 1,
+          }))
+        );
 
-        const totalH = lines.length * lh;
+        const totalH = lines.reduce((height, line) => height + lh + line.before, 0);
         let startY = el.y + CONST.TEXT_PAD_Y;
         if (el.vAlign === 'middle') startY = el.y + (el.h - totalH) / 2;
         else if (el.vAlign === 'bottom') startY = el.y + el.h - CONST.TEXT_PAD_Y - totalH;
         const baseOff = (lh - size) / 2 + size * 0.82;
 
         withRot(page, pData.h, el, () => {
-          lines.forEach((line, idx) => {
+          let cursorY = startY;
+          lines.forEach(({ text: line, before, lastInParagraph }) => {
+            cursorY += before;
+            const ly = pData.h - (cursorY + baseOff);
+            cursorY += lh;
             if (!line) return;
             const lw = tw(line);
+            const spaceCount = (line.match(/ /g) || []).length;
+            const justifyGap = el.align === 'justify' && !lastInParagraph && spaceCount
+              ? Math.max(0, (maxW - lw) / spaceCount)
+              : 0;
+            const drawWidth = justifyGap ? maxW : lw;
             let lx = el.x + CONST.TEXT_PAD_X;
             if (el.align === 'center') lx = el.x + (el.w - lw) / 2;
             else if (el.align === 'right') lx = el.x + el.w - CONST.TEXT_PAD_X - lw;
-            const ly = pData.h - (startY + idx * lh + baseOff);
 
             if (el.highlight && el.highlight !== 'transparent') {
               const hl = toRgb(el.highlight);
               if (hl) {
-                page.drawRectangle({ x: lx - 1, y: ly - size * 0.2, width: lw + 2, height: size * 1.15, color: hl, opacity: op });
+                page.drawRectangle({ x: lx - 1, y: ly - size * 0.3, width: drawWidth + 2, height: size * 1.35, color: hl, opacity: op });
               }
             }
 
@@ -1101,6 +1165,8 @@
             const sw = el.textStrokeOn ? (Number(el.textStrokeWidth) || 0.75) * 2 : size * 0.035;
             const scol = el.textStrokeOn ? toRgb(el.textStrokeColor) || rgb(0, 0, 0) : col;
 
+            const chunks = justifyGap ? line.split(/(\s+)/).filter(Boolean) : [line];
+            let penX = lx;
             if (ls) page.pushOperators(PDFOperator.of('Tc', [PDFNumber.of(ls)]));
             if (fauxItalic) {
               page.pushOperators(
@@ -1108,27 +1174,40 @@
                 PDFOperator.of('cm', [PDFNumber.of(1), PDFNumber.of(0), PDFNumber.of(0.22), PDFNumber.of(1), PDFNumber.of(-0.22 * ly), PDFNumber.of(0)])
               );
             }
-            if (doStr) {
-              page.pushOperators(pushGraphicsState());
-              applyAlphaGs(page, op);
-              page.pushOperators(
-                setLineWidth(sw),
-                setLineJoin(LineJoinStyle.Round),
-                setStrokingRgbColor(scol.red, scol.green, scol.blue),
-                PDFOperator.of('Tr', [PDFNumber.of(1)])
-              );
-              page.drawText(line, { x: lx, y: ly, size, font, color: col, opacity: op });
-              page.pushOperators(PDFOperator.of('Tr', [PDFNumber.of(0)]), popGraphicsState());
+            if (el.highlight && el.highlight !== 'transparent' && el.shadowOn && el.shadowAboveHighlight) {
+              page.drawText(line, {
+                x: lx + (Number(el.shadowX) || 0),
+                y: ly - (Number(el.shadowY) || 0),
+                size,
+                font,
+                color: toRgb(el.shadowColor) || rgb(15 / 255, 23 / 255, 42 / 255),
+                opacity: op,
+              });
             }
-            page.drawText(line, { x: lx, y: ly, size, font, color: col, opacity: op });
+            for (const piece of chunks) {
+              if (doStr) {
+                page.pushOperators(pushGraphicsState());
+                applyAlphaGs(page, op);
+                page.pushOperators(
+                  setLineWidth(sw),
+                  setLineJoin(LineJoinStyle.Round),
+                  setStrokingRgbColor(scol.red, scol.green, scol.blue),
+                  PDFOperator.of('Tr', [PDFNumber.of(1)])
+                );
+                page.drawText(piece, { x: penX, y: ly, size, font, color: col, opacity: op });
+                page.pushOperators(PDFOperator.of('Tr', [PDFNumber.of(0)]), popGraphicsState());
+              }
+              page.drawText(piece, { x: penX, y: ly, size, font, color: col, opacity: op });
+              penX += tw(piece) + (justifyGap && !piece.trim() ? justifyGap * piece.length : 0);
+            }
             if (fauxItalic) page.pushOperators(popGraphicsState());
             if (ls) page.pushOperators(PDFOperator.of('Tc', [PDFNumber.of(0)]));
 
             if (el.underline) {
-              page.drawLine({ start: { x: lx, y: ly - size * 0.12 }, end: { x: lx + lw, y: ly - size * 0.12 }, thickness: Math.max(0.6, size * 0.06), color: col, opacity: op });
+              page.drawLine({ start: { x: lx, y: ly - size * 0.12 }, end: { x: lx + drawWidth, y: ly - size * 0.12 }, thickness: Math.max(0.6, size * 0.06), color: col, opacity: op });
             }
             if (el.strike) {
-              page.drawLine({ start: { x: lx, y: ly + size * 0.3 }, end: { x: lx + lw, y: ly + size * 0.3 }, thickness: Math.max(0.6, size * 0.06), color: col, opacity: op });
+              page.drawLine({ start: { x: lx, y: ly + size * 0.3 }, end: { x: lx + drawWidth, y: ly + size * 0.3 }, thickness: Math.max(0.6, size * 0.06), color: col, opacity: op });
             }
           });
         }, el.type === 'text');
@@ -1815,6 +1894,17 @@
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
 
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
   async function exportPDF(precomputedBytes = null, options = {}) {
     if (precomputedBytes) {
       downloadPdfBytes(precomputedBytes);
@@ -1843,16 +1933,28 @@
     if (!rangeParsed.ok) return toast(rangeParsed.error, true);
 
     const indices = rangeParsed.indices;
-    toast(`Dividindo em ${indices.length} arquivo(s) PDF...`);
+    const base = (S.doc.title || 'documento').replace(/[^a-zA-Z0-9_-]/g, '_') || 'documento';
+    const useZip = indices.length > 1 && Boolean(App.zipPack?.createZipPacker);
+    toast(useZip ? `Gerando ${indices.length} PDFs em um pacote .zip...` : 'Gerando PDF da página...');
 
     try {
+      if (!useZip) {
+        const pageNum = indices[0] + 1;
+        const result = await buildPdf({ ...options, embedProject: false, pageRange: String(pageNum) });
+        downloadPdfBytes(result.bytes, `_pag_${pageNum}`);
+        toast('PDF da página baixado!');
+        return;
+      }
+
+      const zip = App.zipPack.createZipPacker();
       for (let i = 0; i < indices.length; i++) {
         const pageNum = indices[i] + 1;
         const result = await buildPdf({ ...options, embedProject: false, pageRange: String(pageNum) });
-        downloadPdfBytes(result.bytes, `_pag_${pageNum}`);
-        if (i < indices.length - 1) await new Promise((r) => setTimeout(r, 260));
+        zip.addFile(`${base}_pag_${pageNum}.pdf`, result.bytes);
+        if (i % 3 === 2) await new Promise((r) => setTimeout(r, 0));
       }
-      toast(`${indices.length} PDF(s) individuais baixados!`);
+      triggerBlobDownload(zip.buildBlob(), `${base}_paginas.zip`);
+      toast(`${indices.length} páginas empacotadas em "${base}_paginas.zip"!`);
     } catch (err) {
       console.error(err);
       toast(`Erro ao dividir PDF: ${err.message}`, true);
@@ -1875,6 +1977,7 @@
     const namePattern = String(options.namePattern || '{{title}}_{{row}}').trim() || '{{title}}_{{row}}';
     const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
     const total = rows.length;
+    const base = (S.doc.title || 'documento').replace(/[^a-zA-Z0-9_-]/g, '_') || 'documento';
 
     try {
       if (mode === 'single') {
@@ -1891,6 +1994,8 @@
         downloadPdfBytes(result.bytes, `_lote_${total}`);
         toast(`Mala direta gerada (${total} registro(s) em 1 PDF)!`);
       } else {
+        const useZip = total > 1 && Boolean(App.zipPack?.createZipPacker);
+        const zip = useZip ? App.zipPack.createZipPacker() : null;
         for (let i = 0; i < total; i++) {
           const row = rows[i];
           const info = { rowNum: i + 1, totalRows: total };
@@ -1904,17 +2009,21 @@
 
           const rawName = model.resolveTemplateVars(namePattern, 0, row, info);
           const safeName = rawName.replace(/[^a-zA-Z0-9À-ÿ _-]/g, '_').replace(/\s+/g, '_').slice(0, 90) || `registro_${i + 1}`;
-          const url = URL.createObjectURL(new Blob([result.bytes], { type: 'application/pdf' }));
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `${safeName}.pdf`;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          if (zip) {
+            zip.addFile(`${safeName}.pdf`, result.bytes);
+          } else {
+            triggerBlobDownload(new Blob([result.bytes], { type: 'application/pdf' }), `${safeName}.pdf`);
+          }
 
           if (onProgress) onProgress(i + 1, total);
-          if (i < total - 1) await new Promise((r) => setTimeout(r, 240));
+          if (i % 3 === 2) await new Promise((r) => setTimeout(r, 0));
         }
-        toast(`${total} PDF(s) individuais baixados!`);
+        if (zip) {
+          triggerBlobDownload(zip.buildBlob(), `${base}_lote_${total}.zip`);
+          toast(`${total} PDFs individuais empacotados em .zip!`);
+        } else {
+          toast('PDF individual baixado!');
+        }
       }
     } catch (err) {
       console.error(err);
@@ -2006,6 +2115,8 @@
     const baseName = (S.doc.title || 'documento').replace(/[^a-zA-Z0-9À-ÿ _-]/g, '_').replace(/\s+/g, '_') || 'documento';
     const mime = format === 'jpeg' ? 'image/jpeg' : 'image/png';
     const ext = format === 'jpeg' ? 'jpg' : 'png';
+    const useZip = total > 1 && Boolean(App.zipPack?.createZipPacker);
+    const zip = useZip ? App.zipPack.createZipPacker() : null;
 
     for (let i = 0; i < total; i++) {
       const origPageNum = built.selectedIndices[i] + 1;
@@ -2031,19 +2142,26 @@
 
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime, format === 'jpeg' ? jpegQuality : undefined));
       if (blob) {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = total === 1 ? `${baseName}.${ext}` : `${baseName}_pag_${origPageNum}.${ext}`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        const fileName = total === 1 ? `${baseName}.${ext}` : `${baseName}_pag_${origPageNum}.${ext}`;
+        if (zip) {
+          zip.addFile(fileName, new Uint8Array(await blob.arrayBuffer()));
+        } else {
+          triggerBlobDownload(blob, fileName);
+        }
       }
+    }
 
-      if (i < total - 1) await new Promise((r) => setTimeout(r, 260));
+    if (zip) {
+      if (onProgress) onProgress('Empacotando imagens em .zip...', 97);
+      triggerBlobDownload(zip.buildBlob(), `${baseName}_imagens.zip`);
     }
 
     if (onProgress) onProgress(`Concluído! ${total} imagem(ns) exportada(s).`, 100);
-    toast(total === 1 ? `Imagem .${ext.toUpperCase()} baixada!` : `${total} imagens .${ext.toUpperCase()} baixadas!`);
+    toast(
+      zip
+        ? `${total} imagens .${ext.toUpperCase()} empacotadas em "${baseName}_imagens.zip"!`
+        : `Imagem .${ext.toUpperCase()} baixada!`
+    );
     return { ok: true, count: total };
   }
 

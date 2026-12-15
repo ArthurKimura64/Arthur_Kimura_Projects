@@ -23,7 +23,7 @@ export default function EditorInspector() {
         <button
           id="btnCloseInspector"
           type="button"
-          className="gs-icon-btn !h-7 !w-7"
+          className="gs-icon-btn h-7! w-7!"
           title="Fechar painel (Alt+F)"
           aria-label="Fechar painel de formatação"
         >
@@ -82,11 +82,11 @@ export default function EditorInspector() {
             </div>
           </div>
 
+          <InspectorPositionSection />
           <InspectorTypographySection />
           <InspectorFieldSection />
           <InspectorMediaSections />
           <InspectorStyleSection />
-          <InspectorPositionSection />
         </div>
       </div>
     </aside>

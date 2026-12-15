@@ -111,6 +111,11 @@ export default function InspectorTypographySection() {
               </div>
             </div>
 
+            <div className="fld">
+              <label htmlFor="pParagraphSpacingBefore" className="lbl">Espaço antes do parágrafo (pt)</label>
+              <input id="pParagraphSpacingBefore" type="number" step="1" min="0" max="80" className="inp" defaultValue="0" />
+            </div>
+
             <div className="grid2">
               <div className="fld">
                 <label htmlFor="pLetterSpacing" className="lbl scrub" data-scrub="letterSpacing">Espaç. Letras</label>
