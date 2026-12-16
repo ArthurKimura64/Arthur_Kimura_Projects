@@ -790,6 +790,145 @@ input[type="range"] {
   background: rgba(148, 163, 184, 0.48);
 }
 
+/* ============================================================================
+ * SELETOR DE ARTE VETORIAL & ESTÚDIO DE PRÉVIA SVG
+ * ============================================================================ */
+.art-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.art-thumb-box {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: radial-gradient(circle at 50% 45%, #132238 0%, #09101d 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.svg-studio-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(4, 7, 15, 0.84);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.svg-studio-dialog {
+  width: min(1440px, 100%);
+  height: min(92vh, 960px);
+  background: var(--bg-surface);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  border-radius: 14px;
+  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.svg-studio-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: rgba(15, 23, 42, 0.96);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.svg-studio-header h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.svg-studio-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.svg-studio-stage {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: #050811;
+}
+
+.svg-studio-stage.is-transparent {
+  background-image:
+    linear-gradient(45deg, #111827 25%, transparent 25%),
+    linear-gradient(-45deg, #111827 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #111827 75%),
+    linear-gradient(-45deg, transparent 75%, #111827 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+  background-color: #0b1120;
+}
+
+.svg-studio-stage.zoom-actual {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.svg-studio-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.svg-studio-preview svg {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 12px 38px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.svg-studio-stage.zoom-actual .svg-studio-preview {
+  width: auto;
+  height: auto;
+}
+
+.svg-studio-stage.zoom-actual .svg-studio-preview svg {
+  max-width: none;
+  max-height: none;
+}
+
+.svg-studio-panel {
+  width: 290px;
+  flex-shrink: 0;
+  padding: 12px;
+  background: var(--bg-surface);
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 @media (max-width: 900px) {
   .workspace {
     flex-direction: column;
@@ -798,6 +937,17 @@ input[type="range"] {
   .sidebar {
     width: 100%;
     height: 40vh;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .svg-studio-body {
+    flex-direction: column;
+  }
+
+  .svg-studio-panel {
+    width: 100%;
+    height: 42%;
     border-left: 0;
     border-top: 1px solid var(--border);
   }

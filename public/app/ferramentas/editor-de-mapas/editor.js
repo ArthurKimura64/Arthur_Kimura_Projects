@@ -18,6 +18,7 @@
     console.error('KodMapTopology não foi carregado. Verifique se topology.js está antes de editor.js.');
     return;
   }
+  const SvgExp = window.KodMapSvgExporter || null;
 
   const {
     NORMALIZED_MAX_DIM,
@@ -25,6 +26,8 @@
     RING_PATH_IDS,
     REGIONS_CATALOG,
     OBJECT_KINDS,
+    DEFAULT_SVG_STYLE,
+    normalizeSvgStyle,
     getRegionColor,
     getObjectKindInfo,
     roundPt,
@@ -97,7 +100,9 @@
     defaultPortalBidirectional: true,
     defaultPortalCost: 1,
     defaultPortalRequiresItem: false,
+    defaultPortalInteriorStyle: 'auto',
     defaultObjectKind: 'item',
+    defaultObjectArt: 'auto',
     selected: null, // { kind: 'node'|'path'|'portal'|'object', id, highlightMeter?: number }
     connectFromNodeId: null,
     portalFromNodeId: null,
@@ -113,7 +118,8 @@
     showMeterDots: true,
     showPortals: true,
     showLabels: true,
-    svgIncludePortals: true,
+    svgStudioOpen: false,
+    svgStudioZoomActual: false,
     camera: { tx: 0, ty: 0, scale: 0.45 },
     testOrigin: null, // { type: 'node', id } | { type: 'dot', pathId, meter }
     testMode: 'move',
@@ -170,6 +176,119 @@
   const elSidebar = document.getElementById('sidebar');
   const elToolHint = document.getElementById('tool-hint');
   const elStatusToast = document.getElementById('status-toast');
+  const elBtnSvgStudio = document.getElementById('btn-svg-studio');
+  const elSvgStudioModal = document.getElementById('svg-studio-modal');
+  const elSvgStudioStage = document.getElementById('svg-studio-stage');
+  const elSvgStudioPreview = document.getElementById('svg-studio-preview');
+  const elSvgStudioPanel = document.getElementById('svg-studio-panel');
+  const elSvgStudioMeta = document.getElementById('svg-studio-meta');
+  const elBtnStudioZoom = document.getElementById('btn-studio-zoom');
+  const elBtnStudioCopy = document.getElementById('btn-studio-copy');
+  const elBtnStudioDownload = document.getElementById('btn-studio-download');
+  const elBtnStudioClose = document.getElementById('btn-studio-close');
+
+  // ==========================================================================
+  // HELPERS DE ESTILO SVG PERSONALIZADO & CATÁLOGO DE ARTES
+  // ==========================================================================
+  const FALLBACK_BACKDROP_THEMES = [
+    { id: 'space', label: '🌌 Espaço Cósmico' },
+    { id: 'dark', label: '🌑 Escuro Limpo' },
+    { id: 'transparent', label: '🏁 Transparente' }
+  ];
+  const FALLBACK_INTERIOR_STYLES = [
+    { id: 'auto', label: '✨ Automático' },
+    { id: 'corridor', label: '🏥 Corredor Metálico' },
+    { id: 'airplane', label: '✈️ Avião de Transporte' },
+    { id: 'cave', label: '🪨 Caverna Rochosa' },
+    { id: 'lab', label: '🧪 Laboratório Sci-Fi' },
+    { id: 'bunker', label: '🛡️ Bunker Geométrico' },
+    { id: 'none', label: '🚫 Sem Moldura' }
+  ];
+
+  function getBackdropThemes() {
+    return (SvgExp && SvgExp.BACKDROP_THEMES) || FALLBACK_BACKDROP_THEMES;
+  }
+
+  function getInteriorStyles() {
+    return (SvgExp && SvgExp.INTERIOR_STYLES) || FALLBACK_INTERIOR_STYLES;
+  }
+
+  function getObjectArtCatalog() {
+    return (SvgExp && SvgExp.OBJECT_ART_CATALOG) || [
+      { id: 'auto', label: 'Automático (pelo nome/tipo)', group: 'Padrão' },
+      { id: 'badge', label: 'Ícone Simples do Tipo', group: 'Padrão' }
+    ];
+  }
+
+  function getArtLabel(artId) {
+    const map = SvgExp && SvgExp.ART_CATALOG_MAP;
+    if (map && map[artId]) return map[artId].label;
+    return artId === 'badge' ? 'Ícone Simples do Tipo' : 'Automático';
+  }
+
+  function getFriendlyArtShortName(artId) {
+    const raw = getArtLabel(artId);
+    return raw.replace(/\s*\([^)]*\)\s*/g, '').trim() || raw;
+  }
+
+  function buildArtSelectOptionsHtml(selectedArt) {
+    const catalog = getObjectArtCatalog();
+    const groups = new Map();
+    catalog.forEach((item) => {
+      const grp = item.group || 'Outros';
+      if (!groups.has(grp)) groups.set(grp, []);
+      groups.get(grp).push(item);
+    });
+    let html = '';
+    groups.forEach((items, grpName) => {
+      html += `<optgroup label="${escapeXml(grpName)}">`;
+      items.forEach((item) => {
+        const sel = (selectedArt || 'auto') === item.id ? ' selected' : '';
+        html += `<option value="${escapeXml(item.id)}"${sel}>${escapeXml(item.label)}</option>`;
+      });
+      html += '</optgroup>';
+    });
+    return html;
+  }
+
+  function renderArtThumbHtml(artId, kind) {
+    if (SvgExp && typeof SvgExp.renderArtThumbnailSvg === 'function') {
+      return SvgExp.renderArtThumbnailSvg(artId, kind);
+    }
+    const kInfo = getObjectKindInfo(kind);
+    return `<span>${escapeXml(kInfo.icon)}</span>`;
+  }
+
+  function getSvgStyle() {
+    state.topology.svgStyle = normalizeSvgStyle(state.topology.svgStyle);
+    return state.topology.svgStyle;
+  }
+
+  function patchSvgStyle(patch) {
+    state.topology.svgStyle = normalizeSvgStyle({ ...getSvgStyle(), ...patch });
+    scheduleAutoSave();
+    if (state.svgStudioOpen) renderSvgStudio();
+    renderSidebar();
+  }
+
+  function buildExportedSvgString() {
+    const style = getSvgStyle();
+    const useStyled = Boolean(style.enabled) && SvgExp && typeof SvgExp.generateStyledMapSvg === 'function';
+    if (useStyled) {
+      return SvgExp.generateStyledMapSvg(state.topology, {
+        ...style,
+        includeAccessLinks: style.showAccessLinks,
+        includePortals: style.showPortalLines,
+        includeMeterDots: state.showMeterDots,
+        svgScale: state.svgScale
+      });
+    }
+    return generateCleanOverlaySvg(state.topology, {
+      includeMeterDots: state.showMeterDots,
+      includePortals: style.showPortalLines,
+      svgScale: state.svgScale
+    });
+  }
 
   // ==========================================================================
   // HELPERS DE ESTADO, HISTÓRICO E CÂMERA
@@ -540,7 +659,9 @@
         bidirectional: state.defaultPortalBidirectional,
         costMeters: Math.max(0, Math.round(Number(state.defaultPortalCost) || 0)),
         requiresExplorationItem: Boolean(state.defaultPortalRequiresItem),
-        canBeLocked: false
+        canBeLocked: false,
+        interiorStyle: state.defaultPortalInteriorStyle || 'auto',
+        accessCode: ''
       });
     });
     state.selected = { kind: 'portal', id };
@@ -571,7 +692,9 @@
           bidirectional: state.defaultPortalBidirectional,
           costMeters: Math.max(0, Math.round(Number(state.defaultPortalCost) || 0)),
           requiresExplorationItem: Boolean(state.defaultPortalRequiresItem),
-          canBeLocked: false
+          canBeLocked: false,
+          interiorStyle: state.defaultPortalInteriorStyle || 'auto',
+          accessCode: ''
         });
         state.selected = { kind: 'portal', id };
       }
@@ -611,13 +734,21 @@
     }
 
     const pos = explicitNodeId && targetNode ? { ...targetNode.visualPos } : roundPt(pt);
+    const chosenArt = state.defaultObjectArt || 'auto';
+    const defaultName =
+      chosenArt !== 'auto' && chosenArt !== 'badge'
+        ? getFriendlyArtShortName(chosenArt)
+        : `${kindInfo.label.split(' ')[0]} ${num}`;
 
     commitTopology((topo) => {
       topo.objects.push({
         id,
-        name: `${kindInfo.label.split(' ')[0]} ${num}`,
+        name: defaultName,
         icon: kindInfo.icon,
         kind: kindInfo.id,
+        art: chosenArt,
+        artScale: 1,
+        artRotation: 0,
         regionId: targetNode ? targetNode.regionId : state.activeRegionId,
         nodeId: targetNode ? targetNode.id : null,
         canBeDestroyed: false,
@@ -652,11 +783,19 @@
         id = `obj_${String(num).padStart(2, '0')}`;
       }
       createdObjId = id;
+      const chosenArt = state.defaultObjectArt || 'auto';
+      const defaultName =
+        chosenArt !== 'auto' && chosenArt !== 'badge'
+          ? getFriendlyArtShortName(chosenArt)
+          : `${kindInfo.label.split(' ')[0]} ${num}`;
       topo.objects.push({
         id,
-        name: `${kindInfo.label.split(' ')[0]} ${num}`,
+        name: defaultName,
         icon: kindInfo.icon,
         kind: kindInfo.id,
+        art: chosenArt,
+        artScale: 1,
+        artRotation: 0,
         regionId: node ? node.regionId : state.activeRegionId,
         nodeId,
         canBeDestroyed: false,
@@ -2110,12 +2249,13 @@
     }
 
     if (state.tool === 'portal') {
+      const interiorStyles = getInteriorStyles();
       const card = document.createElement('section');
       card.className = 'card card-purple';
       card.innerHTML = `
         <h2 class="card-title title-purple">🌀 Novo Portal</h2>
         <div class="info-box">
-          Ligue <strong>qualquer casa</strong> a outra casa (entrada de prédio, centro da Base Central ou teletransporte).
+          Ligue <strong>qualquer casa</strong> a outra casa (entrada de prédio, interior separado, Base Central ou teletransporte).
         </div>
         <div class="seg-group seg-group-2">
           <button type="button" class="seg-btn ${state.defaultPortalBidirectional ? 'active' : ''}" data-dptl-bi="true">↔ Ida e Volta</button>
@@ -2131,6 +2271,12 @@
             <span>Exige Item Expl.</span>
           </label>
         </div>
+        <div>
+          <label class="field-label">Moldura do Interior no SVG</label>
+          <select id="sel-dptl-istyle" class="select">
+            ${interiorStyles.map((st) => `<option value="${st.id}" ${(state.defaultPortalInteriorStyle || 'auto') === st.id ? 'selected' : ''}>${escapeXml(st.label)}</option>`).join('')}
+          </select>
+        </div>
         ${state.portalFromNodeId ? '<button type="button" id="btn-cancel-ptl" class="btn btn-xs btn-danger w-full">✕ Cancelar origem</button>' : ''}
       `;
       elSidebar.appendChild(card);
@@ -2143,6 +2289,9 @@
       });
       card.querySelector('#chk-dptl-item').addEventListener('change', (e) => {
         state.defaultPortalRequiresItem = e.target.checked;
+      });
+      card.querySelector('#sel-dptl-istyle').addEventListener('change', (e) => {
+        state.defaultPortalInteriorStyle = e.target.value || 'auto';
       });
       const btnCancelPtl = card.querySelector('#btn-cancel-ptl');
       if (btnCancelPtl) btnCancelPtl.addEventListener('click', () => { state.portalFromNodeId = null; renderAll(); });
@@ -2159,14 +2308,32 @@
             ${OBJECT_KINDS.map((k) => `<option value="${k.id}" ${state.defaultObjectKind === k.id ? 'selected' : ''}>${k.icon} ${k.label}</option>`).join('')}
           </select>
         </div>
+        <div>
+          <label class="field-label">Arte Vetorial no SVG</label>
+          <div class="art-picker-row">
+            <div class="art-thumb-box" id="dobj-art-thumb">${renderArtThumbHtml(state.defaultObjectArt || 'auto', state.defaultObjectKind)}</div>
+            <select id="sel-dobj-art" class="select">
+              ${buildArtSelectOptionsHtml(state.defaultObjectArt || 'auto')}
+            </select>
+          </div>
+        </div>
         <div class="info-box">
-          Clique em qualquer casa (ou bolinha do caminho) para colocar o objeto lá.
+          Clique em qualquer casa (ou bolinha do caminho) para colocar o objeto lá — você pode arrastá-lo depois para o lado da casa.
         </div>
       `;
       elSidebar.appendChild(card);
 
+      const updateThumb = () => {
+        const box = card.querySelector('#dobj-art-thumb');
+        if (box) box.innerHTML = renderArtThumbHtml(state.defaultObjectArt || 'auto', state.defaultObjectKind);
+      };
       card.querySelector('#sel-dobj-kind').addEventListener('change', (e) => {
         state.defaultObjectKind = e.target.value;
+        updateThumb();
+      });
+      card.querySelector('#sel-dobj-art').addEventListener('change', (e) => {
+        state.defaultObjectArt = e.target.value || 'auto';
+        updateThumb();
       });
     }
 
@@ -2583,6 +2750,7 @@
     else if (state.selected && state.selected.kind === 'portal') {
       const ptl = state.topology.portals.find((item) => item.id === state.selected.id);
       if (ptl) {
+        const interiorStyles = getInteriorStyles();
         const card = document.createElement('section');
         card.className = 'card card-purple';
         card.innerHTML = `
@@ -2593,7 +2761,7 @@
           <div class="mono muted">${escapeXml(ptl.fromNodeId)} ${ptl.bidirectional ? '↔' : '→'} ${escapeXml(ptl.toNodeId)}</div>
           <div>
             <label class="field-label">Nome / Rótulo (opcional)</label>
-            <input type="text" id="inp-ptl-label" class="input" placeholder="Ex: Entrada Laboratório, Teleporte A..." value="${escapeXml(ptl.label)}" />
+            <input type="text" id="inp-ptl-label" class="input" placeholder="Ex: Entrada Laboratório, Avião, Caverna..." value="${escapeXml(ptl.label)}" />
           </div>
           <div class="seg-group seg-group-2">
             <button type="button" class="seg-btn ${ptl.bidirectional ? 'active' : ''}" id="sb-ptl-bi">↔ Ida e Volta</button>
@@ -2613,6 +2781,19 @@
                 <input type="checkbox" id="chk-ptl-lock" ${ptl.canBeLocked ? 'checked' : ''} />
                 <span>Trancável</span>
               </label>
+            </div>
+          </div>
+          <hr class="divider" />
+          <div class="grid-2">
+            <div>
+              <label class="field-label">Moldura do Interior (SVG)</label>
+              <select id="sel-ptl-istyle" class="select">
+                ${interiorStyles.map((st) => `<option value="${st.id}" ${(ptl.interiorStyle || 'auto') === st.id ? 'selected' : ''}>${escapeXml(st.label)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="field-label">Badge de Acesso</label>
+              <input type="text" id="inp-ptl-code" class="input input-center mono" maxlength="3" placeholder="Auto (A..Z)" value="${escapeXml(ptl.accessCode || '')}" />
             </div>
           </div>
         `;
@@ -2655,6 +2836,18 @@
             if (t) t.canBeLocked = e.target.checked;
           });
         });
+        card.querySelector('#sel-ptl-istyle').addEventListener('change', (e) => {
+          commitTopology((topo) => {
+            const t = topo.portals.find((item) => item.id === ptl.id);
+            if (t) t.interiorStyle = e.target.value || 'auto';
+          });
+        });
+        card.querySelector('#inp-ptl-code').addEventListener('change', (e) => {
+          commitTopology((topo) => {
+            const t = topo.portals.find((item) => item.id === ptl.id);
+            if (t) t.accessCode = e.target.value.trim().toUpperCase().slice(0, 3);
+          });
+        });
       }
     }
 
@@ -2662,6 +2855,12 @@
     else if (state.selected && state.selected.kind === 'object') {
       const obj = state.topology.objects.find((item) => item.id === state.selected.id);
       if (obj) {
+        const resolvedArtId = SvgExp && typeof SvgExp.resolveObjectArtId === 'function'
+          ? SvgExp.resolveObjectArtId(obj)
+          : 'badge';
+        const objArtScale = Math.max(0.5, Math.min(2.2, Number(obj.artScale) || 1));
+        const objArtRot = Math.max(-180, Math.min(180, Math.round(Number(obj.artRotation) || 0)));
+
         const card = document.createElement('section');
         card.className = 'card card-sky';
         card.innerHTML = `
@@ -2691,6 +2890,30 @@
               <option value="">— Nenhuma (arraste perto de uma casa) —</option>
               ${state.topology.connectionPoints.map((n) => `<option value="${n.id}" ${obj.nodeId === n.id ? 'selected' : ''}>${n.id}${n.spawnNumber ? ` (Spawn #${n.spawnNumber})` : ''}</option>`).join('')}
             </select>
+          </div>
+          <hr class="divider" />
+          <div>
+            <label class="field-label">Arte Vetorial no SVG</label>
+            <div class="art-picker-row">
+              <div class="art-thumb-box" id="obj-art-thumb">${renderArtThumbHtml(resolvedArtId, obj.kind)}</div>
+              <select id="sel-obj-art" class="select">
+                ${buildArtSelectOptionsHtml(obj.art || 'auto')}
+              </select>
+            </div>
+            ${(obj.art || 'auto') === 'auto'
+              ? `<div class="muted" style="margin-top:4px;">Detectado automaticamente: <strong>${escapeXml(getArtLabel(resolvedArtId))}</strong></div>`
+              : ''
+            }
+          </div>
+          <div class="grid-2">
+            <div>
+              <label class="field-label">Escala: <strong id="lbl-obj-scale">${objArtScale.toFixed(1)}x</strong></label>
+              <input type="range" id="rng-obj-scale" class="range-full" min="0.5" max="2.0" step="0.1" value="${objArtScale.toFixed(1)}" />
+            </div>
+            <div>
+              <label class="field-label">Rotação: <strong id="lbl-obj-rot">${objArtRot}°</strong></label>
+              <input type="range" id="rng-obj-rot" class="range-full" min="-180" max="180" step="5" value="${objArtRot}" />
+            </div>
           </div>
           <label class="check-row check-row-sm">
             <input type="checkbox" id="chk-obj-dest" ${obj.canBeDestroyed ? 'checked' : ''} />
@@ -2734,6 +2957,46 @@
             }
           });
         });
+        card.querySelector('#sel-obj-art').addEventListener('change', (e) => {
+          const nextArt = e.target.value || 'auto';
+          commitTopology((topo) => {
+            const t = topo.objects.find((item) => item.id === obj.id);
+            if (t) t.art = nextArt;
+          });
+        });
+
+        const rngScale = card.querySelector('#rng-obj-scale');
+        let scaleSnap = null;
+        rngScale.addEventListener('pointerdown', () => { scaleSnap = cloneTopology(state.topology); });
+        rngScale.addEventListener('input', (e) => {
+          const v = Math.max(0.5, Math.min(2.2, Number(e.target.value) || 1));
+          const target = state.topology.objects.find((item) => item.id === obj.id);
+          if (target) target.artScale = Number(v.toFixed(2));
+          const lbl = card.querySelector('#lbl-obj-scale');
+          if (lbl) lbl.textContent = `${v.toFixed(1)}x`;
+          scheduleAutoSave();
+          if (state.svgStudioOpen) renderSvgStudio();
+        });
+        rngScale.addEventListener('change', () => {
+          if (scaleSnap) { pushUndoSnapshot(scaleSnap); scaleSnap = null; }
+        });
+
+        const rngRot = card.querySelector('#rng-obj-rot');
+        let rotObjSnap = null;
+        rngRot.addEventListener('pointerdown', () => { rotObjSnap = cloneTopology(state.topology); });
+        rngRot.addEventListener('input', (e) => {
+          const v = Math.max(-180, Math.min(180, Math.round(Number(e.target.value) || 0)));
+          const target = state.topology.objects.find((item) => item.id === obj.id);
+          if (target) target.artRotation = v;
+          const lbl = card.querySelector('#lbl-obj-rot');
+          if (lbl) lbl.textContent = `${v}°`;
+          scheduleAutoSave();
+          if (state.svgStudioOpen) renderSvgStudio();
+        });
+        rngRot.addEventListener('change', () => {
+          if (rotObjSnap) { pushUndoSnapshot(rotObjSnap); rotObjSnap = null; }
+        });
+
         card.querySelector('#chk-obj-dest').addEventListener('change', (e) => {
           commitTopology((topo) => {
             const t = topo.objects.find((item) => item.id === obj.id);
@@ -2829,16 +3092,31 @@
 
     // 6. ASSISTENTES & EXPORTAÇÃO
     const warnings = validateTopology(state.topology);
+    const svgStyle = getSvgStyle();
     const toolsCard = document.createElement('section');
     toolsCard.className = 'card';
     toolsCard.innerHTML = `
       <h2 class="card-title">⚙️ Assistentes &amp; Exportação</h2>
+      <button type="button" id="btn-open-studio-sb" class="btn btn-xs btn-purple w-full">
+        🎨 Abrir Estúdio / Prévia SVG
+      </button>
+      <button type="button" id="btn-load-preset-mom" class="btn btn-xs btn-sky w-full">
+        🗺️ Carregar Mapa Matar ou Morrer
+      </button>
       <button type="button" id="btn-autodetect" class="btn btn-xs btn-emerald w-full">
         📏 Auto-detectar Ruas Retas nos P.C.s
       </button>
-      <label class="check-row check-row-sm">
-        <input type="checkbox" id="chk-svg-portals" ${state.svgIncludePortals ? 'checked' : ''} />
-        <span>Incluir Portais ao exportar SVG</span>
+      <label class="check-row check-row-sm" title="Inclui fundo espacial, territórios dinâmicos, Base Central, interiores e artes vetoriais no SVG">
+        <input type="checkbox" id="chk-svg-styled" ${svgStyle.enabled ? 'checked' : ''} />
+        <span>🎨 SVG estilizado (terrenos e artes)</span>
+      </label>
+      <label class="check-row check-row-sm" title="Mostra halos brancos, setas curtas objeto ↔ casa e badges pareados [A..Z] nas entradas dos interiores">
+        <input type="checkbox" id="chk-svg-access" ${svgStyle.showAccessLinks ? 'checked' : ''} ${svgStyle.enabled ? '' : 'disabled'} />
+        <span>🔗 Destacar acessos (casas ↔ locais)</span>
+      </label>
+      <label class="check-row check-row-sm" title="Desenha linhas tracejadas longas ligando os portais no SVG">
+        <input type="checkbox" id="chk-svg-portals" ${svgStyle.showPortalLines ? 'checked' : ''} />
+        <span>🌀 Incluir linhas de portais no SVG</span>
       </label>
       <div class="info-box muted">
         <strong>Atalhos:</strong><br/>
@@ -2859,6 +3137,27 @@
     `;
     elSidebar.appendChild(toolsCard);
 
+    toolsCard.querySelector('#btn-open-studio-sb').addEventListener('click', openSvgStudio);
+
+    toolsCard.querySelector('#btn-load-preset-mom').addEventListener('click', async () => {
+      try {
+        const res = await fetch('./maps/matar-ou-morrer/MapTopology.json', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const parsed = await res.json();
+        state.selected = null;
+        state.connectFromNodeId = null;
+        state.portalFromNodeId = null;
+        state.testOrigin = null;
+        commitTopology((topo) => { Object.assign(topo, normalizeTopology(parsed)); });
+        syncRingStateFromTopology();
+        fitToViewport();
+        renderSidebar();
+        flashStatus('🗺️ Mapa "Matar ou Morrer" carregado com sucesso!');
+      } catch (_) {
+        flashStatus('❌ Não foi possível carregar o preset Matar ou Morrer.');
+      }
+    });
+
     toolsCard.querySelector('#btn-autodetect').addEventListener('click', () => {
       let total = 0;
       commitTopology((topo) => {
@@ -2873,8 +3172,16 @@
       flashStatus(`📏 ${total} passagem(ns) em linha reta detectada(s)!`);
     });
 
+    toolsCard.querySelector('#chk-svg-styled').addEventListener('change', (e) => {
+      patchSvgStyle({ enabled: e.target.checked });
+    });
+
+    toolsCard.querySelector('#chk-svg-access').addEventListener('change', (e) => {
+      patchSvgStyle({ showAccessLinks: e.target.checked });
+    });
+
     toolsCard.querySelector('#chk-svg-portals').addEventListener('change', (e) => {
-      state.svgIncludePortals = e.target.checked;
+      patchSvgStyle({ showPortalLines: e.target.checked });
     });
 
     toolsCard.querySelector('#btn-clear-draft').addEventListener('click', () => {
@@ -2889,6 +3196,175 @@
     });
   }
 
+  // ==========================================================================
+  // ESTÚDIO DE EXPORTAÇÃO SVG PERSONALIZADO (PRÉVIA AO VIVO)
+  // ==========================================================================
+  function openSvgStudio() {
+    if (!elSvgStudioModal) return;
+    state.svgStudioOpen = true;
+    elSvgStudioModal.classList.remove('hidden');
+    renderSvgStudio();
+  }
+
+  function closeSvgStudio() {
+    if (!elSvgStudioModal) return;
+    state.svgStudioOpen = false;
+    elSvgStudioModal.classList.add('hidden');
+  }
+
+  function renderSvgStudio() {
+    if (!state.svgStudioOpen || !elSvgStudioModal) return;
+    const style = getSvgStyle();
+    const svgText = buildExportedSvgString();
+    const { width, height } = state.topology.coordinateSpace;
+    const kb = (svgText.length / 1024).toFixed(1);
+
+    if (elSvgStudioMeta) {
+      elSvgStudioMeta.textContent = `${width}×${height} px • ${kb} KB • ${style.enabled ? 'Estilizado (Personalizado)' : 'Camada Limpa'}`;
+    }
+    if (elSvgStudioPreview) {
+      elSvgStudioPreview.innerHTML = svgText;
+      elSvgStudioPreview.classList.toggle('zoom-actual', state.svgStudioZoomActual);
+    }
+    if (elSvgStudioStage) {
+      elSvgStudioStage.classList.toggle('is-transparent', !style.enabled || style.backdrop === 'transparent');
+    }
+    if (elBtnStudioZoom) {
+      elBtnStudioZoom.textContent = state.svgStudioZoomActual ? '🔍 Ajustar à Tela' : '🔍 Zoom 100%';
+    }
+
+    if (!elSvgStudioPanel) return;
+    const themes = getBackdropThemes();
+    const disabledStyled = style.enabled ? '' : 'disabled';
+
+    elSvgStudioPanel.innerHTML = `
+      <section class="card card-purple">
+        <h3 class="card-title title-purple">Modo do SVG</h3>
+        <div class="seg-group seg-group-2">
+          <button type="button" class="seg-btn ${style.enabled ? 'active' : ''}" data-studio-mode="styled">🎨 Estilizado</button>
+          <button type="button" class="seg-btn ${!style.enabled ? 'active' : ''}" data-studio-mode="clean">📐 Camada Limpa</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3 class="card-title">🌌 Fundo (Backdrop)</h3>
+        <div class="grid-3">
+          ${themes.map((th) => `
+            <button type="button" class="btn btn-xs ${style.backdrop === th.id && style.enabled ? 'btn-primary' : ''}" data-studio-bg="${th.id}" ${disabledStyled}>${escapeXml(th.label.split(' ').slice(0, 2).join(' '))}</button>
+          `).join('')}
+        </div>
+      </section>
+
+      <section class="card">
+        <h3 class="card-title">🧩 Camadas Visuais</h3>
+        <label class="check-row check-row-sm">
+          <input type="checkbox" data-studio-toggle="showTerrains" ${style.showTerrains ? 'checked' : ''} ${disabledStyled} />
+          <span>🗺️ Territórios &amp; Texturas das Regiões</span>
+        </label>
+        <label class="check-row check-row-sm">
+          <input type="checkbox" data-studio-toggle="showRegionTitles" ${style.showRegionTitles ? 'checked' : ''} ${disabledStyled} />
+          <span>🏷️ Títulos das Regiões</span>
+        </label>
+        <label class="check-row check-row-sm">
+          <input type="checkbox" data-studio-toggle="showCentralBase" ${style.showCentralBase ? 'checked' : ''} ${disabledStyled} />
+          <span>🏰 Base Central Octogonal</span>
+        </label>
+        <label class="check-row check-row-sm">
+          <input type="checkbox" data-studio-toggle="showInteriorFrames" ${style.showInteriorFrames ? 'checked' : ''} ${disabledStyled} />
+          <span>✈️ Molduras dos Interiores</span>
+        </label>
+        <label class="check-row check-row-sm">
+          <input type="checkbox" data-studio-toggle="showObjectArt" ${style.showObjectArt ? 'checked' : ''} ${disabledStyled} />
+          <span>🎨 Artes Vetoriais dos Objetos</span>
+        </label>
+        <label class="check-row check-row-sm">
+          <input type="checkbox" data-studio-toggle="showAccessLinks" ${style.showAccessLinks ? 'checked' : ''} ${disabledStyled} />
+          <span>🔗 Acessos (Halos, Setas &amp; Badges)</span>
+        </label>
+        <label class="check-row check-row-sm">
+          <input type="checkbox" id="studio-chk-dots" ${state.showMeterDots ? 'checked' : ''} />
+          <span>⚪ Casas Intermediárias nos Caminhos</span>
+        </label>
+        <label class="check-row check-row-sm">
+          <input type="checkbox" data-studio-toggle="showPortalLines" ${style.showPortalLines ? 'checked' : ''} />
+          <span>🌀 Linhas Tracejadas de Portais</span>
+        </label>
+      </section>
+
+      <section class="card">
+        <h3 class="card-title">📏 Traço &amp; Escala</h3>
+        <div>
+          <label class="field-label">Escala global: <strong id="studio-scale-val">${state.svgScale.toFixed(1)}x</strong></label>
+          <input type="range" id="studio-rng-scale" class="range-full" min="0.5" max="2.0" step="0.1" value="${state.svgScale.toFixed(1)}" />
+        </div>
+        <button type="button" id="studio-btn-reset" class="btn btn-xs btn-sky w-full">↺ Restaurar Estilo Padrão</button>
+      </section>
+
+      <div class="info-box muted">
+        <strong>💡 Dica de Personalização:</strong><br/>
+        • Selecione qualquer <strong>Objeto</strong> no editor para escolher entre <strong>28 artes vetoriais</strong>, ajustar escala e rotação.<br/>
+        • Selecione qualquer <strong>Portal</strong> que entra em um local para escolher a <strong>Moldura do Interior</strong> (Avião, Caverna, Corredor, Laboratório ou Bunker) e o badge <code>[A..Z]</code>.<br/>
+        • Tudo fica salvo automaticamente ao exportar <code>MapTopology.json</code>!
+      </div>
+    `;
+
+    elSvgStudioPanel.querySelectorAll('[data-studio-mode]').forEach((b) => {
+      b.addEventListener('click', () => {
+        patchSvgStyle({ enabled: b.dataset.studioMode === 'styled' });
+      });
+    });
+
+    elSvgStudioPanel.querySelectorAll('[data-studio-bg]').forEach((b) => {
+      b.addEventListener('click', () => {
+        patchSvgStyle({ backdrop: b.dataset.studioBg });
+      });
+    });
+
+    elSvgStudioPanel.querySelectorAll('[data-studio-toggle]').forEach((chk) => {
+      chk.addEventListener('change', (e) => {
+        patchSvgStyle({ [chk.dataset.studioToggle]: e.target.checked });
+      });
+    });
+
+    const chkDots = elSvgStudioPanel.querySelector('#studio-chk-dots');
+    if (chkDots) {
+      chkDots.addEventListener('change', (e) => {
+        state.showMeterDots = e.target.checked;
+        elChkMeterDots.checked = state.showMeterDots;
+        renderSvg();
+        renderSvgStudio();
+      });
+    }
+
+    const rngScale = elSvgStudioPanel.querySelector('#studio-rng-scale');
+    if (rngScale) {
+      rngScale.addEventListener('input', (e) => {
+        state.svgScale = Number(e.target.value);
+        elRangeSvgScale.value = state.svgScale;
+        elSvgScaleVal.textContent = `${state.svgScale.toFixed(1)}x`;
+        const lbl = elSvgStudioPanel.querySelector('#studio-scale-val');
+        if (lbl) lbl.textContent = `${state.svgScale.toFixed(1)}x`;
+        scheduleSvgRender();
+        const nextSvg = buildExportedSvgString();
+        if (elSvgStudioPreview) elSvgStudioPreview.innerHTML = nextSvg;
+        if (elSvgStudioMeta) {
+          elSvgStudioMeta.textContent = `${width}×${height} px • ${(nextSvg.length / 1024).toFixed(1)} KB • ${style.enabled ? 'Estilizado (Personalizado)' : 'Camada Limpa'}`;
+        }
+      });
+    }
+
+    const btnReset = elSvgStudioPanel.querySelector('#studio-btn-reset');
+    if (btnReset) {
+      btnReset.addEventListener('click', () => {
+        state.svgScale = 1.0;
+        elRangeSvgScale.value = 1.0;
+        elSvgScaleVal.textContent = '1.0x';
+        patchSvgStyle({ ...DEFAULT_SVG_STYLE });
+        scheduleSvgRender();
+      });
+    }
+  }
+
   function renderAll() {
     updateHeaderStats();
     updateHint();
@@ -2897,6 +3373,7 @@
     renderSvg();
     renderFloatingPathDock();
     renderSidebar();
+    if (state.svgStudioOpen) renderSvgStudio();
   }
 
   // ==========================================================================
@@ -2951,14 +3428,52 @@
   });
 
   document.getElementById('btn-export-svg').addEventListener('click', () => {
-    const svgText = generateCleanOverlaySvg(state.topology, {
-      includeMeterDots: state.showMeterDots,
-      includePortals: state.svgIncludePortals,
-      svgScale: state.svgScale
-    });
+    const style = getSvgStyle();
+    const svgText = buildExportedSvgString();
     downloadTextFile('MapOverlay.svg', svgText, 'image/svg+xml');
-    flashStatus('✅ MapOverlay.svg exportado!');
+    flashStatus(style.enabled ? '✨ MapOverlay.svg personalizado exportado!' : '✅ MapOverlay.svg (camada limpa) exportado!');
   });
+
+  if (elBtnSvgStudio) elBtnSvgStudio.addEventListener('click', openSvgStudio);
+  if (elBtnStudioClose) elBtnStudioClose.addEventListener('click', closeSvgStudio);
+  if (elSvgStudioModal) {
+    elSvgStudioModal.addEventListener('click', (e) => {
+      if (e.target === elSvgStudioModal) closeSvgStudio();
+    });
+  }
+  if (elBtnStudioZoom) {
+    elBtnStudioZoom.addEventListener('click', () => {
+      state.svgStudioZoomActual = !state.svgStudioZoomActual;
+      renderSvgStudio();
+    });
+  }
+  if (elBtnStudioCopy) {
+    elBtnStudioCopy.addEventListener('click', async () => {
+      const svgText = buildExportedSvgString();
+      try {
+        await navigator.clipboard.writeText(svgText);
+        flashStatus('📋 Código SVG copiado para a área de transferência!');
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = svgText;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); flashStatus('📋 Código SVG copiado!'); }
+        catch (__) { flashStatus('❌ Não foi possível copiar — use o botão Baixar.'); }
+        document.body.removeChild(ta);
+      }
+    });
+  }
+  if (elBtnStudioDownload) {
+    elBtnStudioDownload.addEventListener('click', () => {
+      const style = getSvgStyle();
+      const svgText = buildExportedSvgString();
+      downloadTextFile('MapOverlay.svg', svgText, 'image/svg+xml');
+      flashStatus(style.enabled ? '✨ MapOverlay.svg personalizado baixado!' : '✅ MapOverlay.svg baixado!');
+    });
+  }
 
   elRangeOpacity.addEventListener('input', (e) => {
     state.bgOpacity = Number(e.target.value);
@@ -3201,6 +3716,10 @@
       return;
     }
     if (e.key === 'Escape') {
+      if (state.svgStudioOpen) {
+        closeSvgStudio();
+        return;
+      }
       if (state.connectFromNodeId || state.portalFromNodeId) {
         state.connectFromNodeId = null;
         state.portalFromNodeId = null;

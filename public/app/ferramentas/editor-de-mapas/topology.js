@@ -89,6 +89,34 @@
       .replace(/"/g, '&quot;');
   }
 
+  const DEFAULT_SVG_STYLE = {
+    enabled: true,
+    backdrop: 'space', // 'space' | 'dark' | 'transparent'
+    showTerrains: true,
+    showRegionTitles: true,
+    showCentralBase: true,
+    showInteriorFrames: true,
+    showObjectArt: true,
+    showAccessLinks: true,
+    showPortalLines: false
+  };
+
+  function normalizeSvgStyle(rawStyle) {
+    const s = rawStyle && typeof rawStyle === 'object' ? rawStyle : {};
+    const validBackdrops = new Set(['space', 'dark', 'transparent']);
+    return {
+      enabled: s.enabled !== undefined ? Boolean(s.enabled) : DEFAULT_SVG_STYLE.enabled,
+      backdrop: validBackdrops.has(s.backdrop) ? s.backdrop : DEFAULT_SVG_STYLE.backdrop,
+      showTerrains: s.showTerrains !== undefined ? Boolean(s.showTerrains) : DEFAULT_SVG_STYLE.showTerrains,
+      showRegionTitles: s.showRegionTitles !== undefined ? Boolean(s.showRegionTitles) : DEFAULT_SVG_STYLE.showRegionTitles,
+      showCentralBase: s.showCentralBase !== undefined ? Boolean(s.showCentralBase) : DEFAULT_SVG_STYLE.showCentralBase,
+      showInteriorFrames: s.showInteriorFrames !== undefined ? Boolean(s.showInteriorFrames) : DEFAULT_SVG_STYLE.showInteriorFrames,
+      showObjectArt: s.showObjectArt !== undefined ? Boolean(s.showObjectArt) : DEFAULT_SVG_STYLE.showObjectArt,
+      showAccessLinks: s.showAccessLinks !== undefined ? Boolean(s.showAccessLinks) : DEFAULT_SVG_STYLE.showAccessLinks,
+      showPortalLines: s.showPortalLines !== undefined ? Boolean(s.showPortalLines) : DEFAULT_SVG_STYLE.showPortalLines
+    };
+  }
+
   // ==========================================================================
   // CRIAÇÃO E NORMALIZAÇÃO DO SCHEMA (v3.0 + MIGRAÇÃO DE RASCUNHOS ANTIGOS)
   // ==========================================================================
@@ -97,6 +125,7 @@
       mapId: 'arena_padrao',
       version: '3.0',
       coordinateSpace: { width, height },
+      svgStyle: normalizeSvgStyle(null),
       regions: REGIONS_CATALOG.map((r) => ({
         id: r.id,
         nameKey: r.nameKey,
@@ -228,7 +257,9 @@
           bidirectional: ptl.bidirectional !== false,
           costMeters: Math.max(0, Math.round(Number(ptl.costMeters !== undefined ? ptl.costMeters : 1))),
           requiresExplorationItem: Boolean(ptl.requiresExplorationItem),
-          canBeLocked: Boolean(ptl.canBeLocked)
+          canBeLocked: Boolean(ptl.canBeLocked),
+          interiorStyle: ptl.interiorStyle ? String(ptl.interiorStyle) : 'auto',
+          accessCode: ptl.accessCode ? String(ptl.accessCode).slice(0, 3).toUpperCase() : ''
         }))
       : [];
 
@@ -238,6 +269,9 @@
         name: obj.name || 'Objeto',
         icon: obj.icon || '🎒',
         kind: OBJECT_KIND_MAP[obj.kind] ? obj.kind : 'item',
+        art: obj.art ? String(obj.art) : 'auto',
+        artScale: Math.max(0.5, Math.min(2.2, Number(obj.artScale) || 1)),
+        artRotation: Math.max(-180, Math.min(180, Math.round(Number(obj.artRotation) || 0))),
         regionId: obj.regionId || 'city',
         nodeId: obj.nodeId && nm.has(String(obj.nodeId)) ? String(obj.nodeId) : null,
         canBeDestroyed: Boolean(obj.canBeDestroyed),
@@ -351,6 +385,7 @@
       ...base,
       mapId: (raw && raw.mapId) || base.mapId,
       version: '3.0',
+      svgStyle: normalizeSvgStyle(raw && raw.svgStyle),
       regions: Array.isArray(raw && raw.regions) && raw.regions.length > 0 ? raw.regions : base.regions,
       centralRing,
       connectionPoints: cps,
@@ -1369,6 +1404,8 @@
     REGION_MAP,
     OBJECT_KINDS,
     OBJECT_KIND_MAP,
+    DEFAULT_SVG_STYLE,
+    normalizeSvgStyle,
     getRegionColor,
     getObjectKindInfo,
     lerpPt,

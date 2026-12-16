@@ -26,6 +26,7 @@
         <input type="file" id="input-json-file" accept=".json,application/json" class="hidden" />
         <button type="button" class="btn" id="btn-import-json">📂 Importar</button>
         <button type="button" class="btn btn-primary" id="btn-export-json">💾 JSON</button>
+        <button type="button" class="btn btn-purple" id="btn-svg-studio" title="Personalizar e visualizar o SVG final em tempo real">🎨 Estúdio SVG</button>
         <button type="button" class="btn btn-success" id="btn-export-svg">✨ SVG</button>
       </div>
     </header>
@@ -103,7 +104,32 @@
     </div>
   </div>
 
+  <!-- Estúdio & Prévia ao Vivo do SVG Personalizado -->
+  <div class="svg-studio-backdrop hidden" id="svg-studio-modal" role="dialog" aria-modal="true" aria-labelledby="svg-studio-title">
+    <div class="svg-studio-dialog">
+      <header class="svg-studio-header">
+        <div>
+          <h2 id="svg-studio-title">🎨 Estúdio de Exportação SVG Personalizado</h2>
+          <small class="muted" id="svg-studio-meta">Prévia em tempo real — todas as opções ficam salvas no JSON do mapa.</small>
+        </div>
+        <div class="row">
+          <button type="button" class="btn btn-xs btn-sky" id="btn-studio-zoom">🔍 Alternar Zoom (Ajustar / 100%)</button>
+          <button type="button" class="btn btn-xs" id="btn-studio-copy">📋 Copiar SVG</button>
+          <button type="button" class="btn btn-xs btn-success" id="btn-studio-download">✨ Baixar MapOverlay.svg</button>
+          <button type="button" class="btn btn-xs btn-danger" id="btn-studio-close" title="Fechar (Esc)">✕</button>
+        </div>
+      </header>
+      <div class="svg-studio-body">
+        <div class="svg-studio-stage" id="svg-studio-stage">
+          <div class="svg-studio-preview" id="svg-studio-preview"></div>
+        </div>
+        <aside class="svg-studio-panel" id="svg-studio-panel"></aside>
+      </div>
+    </div>
+  </div>
+
   <script src="./topology.js" defer></script>
+  <script src="./svg-export.js" defer></script>
   <script src="./editor.js" defer></script>
 </body>
 
