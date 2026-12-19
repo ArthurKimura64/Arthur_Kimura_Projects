@@ -441,6 +441,14 @@
   min-width: 0;
 }
 
+.slidepdf-app .toolbar-scroll-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
 .slidepdf-app .toolbar {
   flex: 1;
   min-width: 0;
@@ -454,11 +462,39 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+  scroll-behavior: smooth;
 }
 
 .slidepdf-app .toolbar::-webkit-scrollbar {
   display: none;
 }
+
+.slidepdf-app .tb-scroll-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: background .12s ease, border-color .12s ease;
+}
+
+.slidepdf-app .tb-scroll-btn:hover {
+  background: var(--ac-bg);
+  border-color: var(--ac);
+  color: var(--ac);
+}
+
+.slidepdf-app .tb-scroll-l { left: 6px; }
+.slidepdf-app .tb-scroll-r { right: 6px; }
 
 /* Botão Formatar fixo à direita — sempre acessível em 1 clique */
 .slidepdf-app .gs-format-pinned {
@@ -495,17 +531,17 @@
   margin-left: auto;
 }
 
-.slidepdf-app #tbGroupText {
+.slidepdf-app #tbGroupStyle {
   order: 1;
+}
+
+.slidepdf-app #tbGroupText {
+  order: 2;
 }
 
 .slidepdf-app .tb-hint,
 .slidepdf-app .tb-pdf-banner {
   order: 3;
-}
-
-.slidepdf-app #tbGroupStyle {
-  order: 2;
 }
 
 .slidepdf-app .tb-right {
@@ -588,9 +624,92 @@
   padding: 0;
 }
 
+.slidepdf-app .gs-tb-btn.gs-tb-sm {
+  width: 28px;
+}
+
+.slidepdf-app .gs-tb-btn.gs-tb-compact {
+  width: 24px;
+}
+
 .slidepdf-app .gs-tb-drop {
-  padding: 0 6px 0 8px;
+  padding: 0 5px 0 7px;
   gap: 2px;
+}
+
+/* Botão de cor estilo Google Slides: ícone em cima + barra de cor embaixo */
+.slidepdf-app .gs-color-btn {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--text);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background .12s ease;
+}
+
+.slidepdf-app .gs-color-btn:hover {
+  background: var(--hover);
+}
+
+.slidepdf-app .gs-color-glyph {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.slidepdf-app .gs-color-ic {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.slidepdf-app .gs-color-bar {
+  width: 18px;
+  height: 3.5px;
+  border-radius: 99px;
+  border: 1px solid rgba(128, 134, 139, 0.35);
+  pointer-events: none;
+}
+
+.slidepdf-app .gs-color-bar.is-none {
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0 2.5px,
+    rgba(217, 48, 37, 0.72) 2.5px 4px
+  ) !important;
+  border-color: var(--border-strong);
+}
+
+.slidepdf-app .gs-color-native {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  opacity: 0;
+  border: none !important;
+  cursor: pointer;
+}
+
+/* Popover de alinhamento estilo Google Slides */
+.slidepdf-app .align-pop {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.slidepdf-app .align-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
 }
 
 .slidepdf-app .gs-tb-label {
@@ -643,7 +762,7 @@
 }
 
 .slidepdf-app .gs-step-btn {
-  width: 24px;
+  width: 22px;
   height: 100%;
   border: none;
   background: transparent;
@@ -659,7 +778,7 @@
 }
 
 .slidepdf-app .gs-size-inp {
-  width: 34px;
+  width: 32px;
   height: 100%;
   border: none;
   border-left: 1px solid var(--border);
@@ -1223,20 +1342,6 @@
 .slidepdf-app .crop-h-w { left: -4px; top: 50%; width: 7px; height: 24px; transform: translateY(-50%); cursor: ew-resize; }
 .slidepdf-app .crop-h-e { right: -4px; top: 50%; width: 7px; height: 24px; transform: translateY(-50%); cursor: ew-resize; }
 
-.slidepdf-app .formula-tag {
-  position: absolute;
-  top: 1px;
-  right: 2px;
-  font-size: 7px;
-  font-weight: 800;
-  padding: 0 3px;
-  border-radius: 2px;
-  background: rgba(24, 128, 56, .18);
-  color: #188038;
-  pointer-events: none;
-  line-height: 1.3;
-}
-
 .slidepdf-app .link-tag {
   position: absolute;
   top: 1px;
@@ -1275,12 +1380,23 @@
 .slidepdf-app .tab-badge.is-assigned { background: var(--ok); color: #fff; }
 .slidepdf-app .tab-badge:hover { transform: translate(-40%, -40%) scale(1.12); }
 
+.slidepdf-app #inlineEditorBg {
+  position: absolute;
+  z-index: 29;
+  pointer-events: none;
+  user-select: none;
+  overflow: visible;
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
 .slidepdf-app #inlineEditor {
   position: absolute;
   z-index: 30;
   outline: 2px solid var(--ac);
   border: none;
-  overflow: auto;
+  overflow: visible;
   white-space: pre-wrap;
   word-break: normal;
   overflow-wrap: break-word;
@@ -1295,7 +1411,9 @@
 }
 
 .slidepdf-app #inlineEditor > div + div,
-.slidepdf-app #inlineEditor > p + p {
+.slidepdf-app #inlineEditor > p + p,
+.slidepdf-app #inlineEditorBg > div + div,
+.slidepdf-app #inlineEditorBg > p + p {
   margin-block-start: var(--paragraph-spacing-before, 0px);
 }
 
@@ -1854,7 +1972,8 @@
 .slidepdf-app .active-mode-banner.is-ocr { border-color: var(--ok); }
 .slidepdf-app .active-mode-banner.is-ocr .active-mode-dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(24, 128, 56, 0.18); }
 .slidepdf-app .active-mode-banner.is-paint,
-.slidepdf-app .active-mode-banner.is-tab { border-color: var(--ac); }
+.slidepdf-app .active-mode-banner.is-tab,
+.slidepdf-app .active-mode-banner.is-pan { border-color: var(--ac); }
 
 .slidepdf-app .active-mode-copy { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
 .slidepdf-app .active-mode-title { font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; }
@@ -2800,4 +2919,293 @@
 .slidepdf-app .doc-tag.is-pc {
   background: var(--ac);
   color: var(--ac-cta-text);
+}
+
+
+/* =====================================================================
+   14. ETAPA 3 — GUIA INICIAL DISCRETO NA FOLHA EM BRANCO
+   ===================================================================== */
+.slidepdf-app .empty-canvas-guide {
+  position: absolute;
+  inset: 20px 0 0 20px;
+  z-index: 35;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  pointer-events: none;
+}
+
+.slidepdf-app .empty-guide-card {
+  pointer-events: auto;
+  width: min(410px, calc(100% - 24px));
+  padding: 16px 18px 18px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: spPopIn .16s ease-out;
+}
+
+.slidepdf-app .empty-guide-hd {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.slidepdf-app .empty-guide-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.slidepdf-app .empty-guide-sub {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.slidepdf-app .empty-guide-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.slidepdf-app .empty-guide-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background .14s ease, border-color .14s ease, color .14s ease;
+}
+
+.slidepdf-app .empty-guide-btn:hover {
+  background: var(--ac-bg);
+  border-color: var(--ac);
+  color: var(--ac);
+}
+
+@media (max-width: 520px) {
+  .slidepdf-app .empty-guide-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* =====================================================================
+   15. REFORMA DA ABA DE FORMATAÇÃO (ESTILO MODERNO GOOGLE SLIDES / FIGMA)
+   ===================================================================== */
+.slidepdf-app .stack-8 {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.slidepdf-app .ic-sm {
+  width: 14px;
+  height: 14px;
+}
+
+.slidepdf-app .tab-body {
+  padding: 10px 11px 16px;
+  gap: 9px;
+}
+
+.slidepdf-app .gs-sel-header {
+  padding: 6px 8px 6px 11px;
+  border-radius: 12px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+}
+
+/* Seções em cartões limpos com ícone no cabeçalho */
+.slidepdf-app details.sec-card {
+  border-top: none;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  padding: 9px 11px;
+  transition: border-color .14s ease, box-shadow .14s ease;
+}
+
+.slidepdf-app details.sec-card[open] {
+  border-color: var(--border-strong);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+
+.slidepdf-app details.sec-card > summary.sec-t {
+  padding: 1px 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.slidepdf-app .sec-t-l {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.slidepdf-app .sec-ic {
+  color: var(--ac);
+  opacity: 0.92;
+}
+
+.slidepdf-app .sec-unit {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: var(--surface);
+}
+
+.slidepdf-app details.sec-card > .sec-bd {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+  gap: 8px;
+}
+
+/* Campos numéricos compactos com prefixo arrastável (estilo Figma / Slides) */
+.slidepdf-app .inp-field {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  min-width: 0;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow: hidden;
+  transition: border-color .12s ease, box-shadow .12s ease, background .12s ease;
+}
+
+.slidepdf-app .inp-field:hover {
+  border-color: var(--border-strong);
+}
+
+.slidepdf-app .inp-field:focus-within {
+  border-color: var(--ac);
+  background: var(--panel);
+  box-shadow: 0 0 0 2px var(--ac-ring);
+}
+
+.slidepdf-app .inp-prefix {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 100%;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  user-select: none;
+  flex-shrink: 0;
+  text-decoration: none;
+}
+
+.slidepdf-app .inp-prefix.scrub:hover {
+  color: var(--ac);
+  background: var(--ac-bg);
+}
+
+.slidepdf-app .inp-prefix--wide {
+  min-width: auto;
+  padding: 0 8px;
+  font-weight: 500;
+}
+
+.slidepdf-app .inp-bare {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 7px;
+  outline: none;
+}
+
+/* Barra segmentada compacta (Alinhamento, B/I/U/S, Ações rápidas) */
+.slidepdf-app .seg-bar {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.slidepdf-app .seg-bar .btn {
+  height: 26px;
+  border-radius: 7px;
+}
+
+.slidepdf-app .seg-bar .btn.btn-ic {
+  width: 26px;
+}
+
+.slidepdf-app .seg-bar--tight {
+  background: var(--panel);
+}
+
+.slidepdf-app .seg-bar--6 {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  width: 100%;
+}
+
+.slidepdf-app .seg-bar--6 .btn.btn-ic {
+  width: 100%;
+}
+
+/* Pílula de cor compacta no inspetor */
+.slidepdf-app .color-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+}
+
+.slidepdf-app .color-pill-lbl {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  padding-left: 2px;
+  user-select: none;
+}
+
+.slidepdf-app .insp-row-split {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.slidepdf-app .fld-row-compact {
+  padding: 2px 2px;
 }

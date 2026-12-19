@@ -1,4 +1,4 @@
-import SlidePdfEditor from "../../../src/components/editor/SlidePdfEditor";
+import SlidePdfEditor from "./_components/SlidePdfEditor";
 
 export const metadata = {
   title: "SlidePDF Studio — Editor de PDF",
