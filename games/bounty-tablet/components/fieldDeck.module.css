@@ -1,0 +1,146 @@
+/* MERC-OS // FIELD DECK — Industrial Tactical Hardware (Responsivo Mobile + Desktop) */
+.chassis {
+  background-color: #090b09;
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(234, 176, 66, 0.06), transparent 44%),
+    radial-gradient(circle at 82% 88%, rgba(98, 195, 112, 0.05), transparent 42%),
+    linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+  color: #dfd9cb;
+  border: 1px solid #2c332b;
+  box-shadow:
+    inset 0 0 0 1px rgba(234, 176, 66, 0.07),
+    0 20px 55px rgba(0, 0, 0, 0.72);
+}
+
+@media (max-width: 639px) {
+  .chassis {
+    border-left-width: 0;
+    border-right-width: 0;
+    box-shadow: none;
+  }
+}
+
+.crtOverlay {
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.015) 0px,
+    rgba(255, 255, 255, 0.015) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+.bracketBox {
+  position: relative;
+  background-color: #101310;
+  border: 1px solid #272d26;
+  background-image:
+    linear-gradient(to right, #eab042 8px, transparent 8px),
+    linear-gradient(to bottom, #eab042 8px, transparent 8px),
+    linear-gradient(to left, #eab042 8px, transparent 8px),
+    linear-gradient(to bottom, #eab042 8px, transparent 8px),
+    linear-gradient(to right, #eab042 8px, transparent 8px),
+    linear-gradient(to top, #eab042 8px, transparent 8px),
+    linear-gradient(to left, #eab042 8px, transparent 8px),
+    linear-gradient(to top, #eab042 8px, transparent 8px);
+  background-position:
+    left top, left top,
+    right top, right top,
+    left bottom, left bottom,
+    right bottom, right bottom;
+  background-repeat: no-repeat;
+  background-size: 8px 1px, 1px 8px;
+}
+
+.cutBtn {
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+  touch-action: manipulation;
+}
+
+.cutCard {
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+
+.safeTop {
+  padding-top: max(0.375rem, env(safe-area-inset-top));
+}
+
+.safeBottom {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+
+.touchTarget {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+.noScrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.noScrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollThin {
+  scrollbar-width: thin;
+  scrollbar-color: #3a4238 #0d100d;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scrollThin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.scrollThin::-webkit-scrollbar-track {
+  background: #0d100d;
+}
+
+.scrollThin::-webkit-scrollbar-thumb {
+  background: #3a4238;
+}
+
+@keyframes ledBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.28; }
+}
+
+.ledPulse {
+  animation: ledBlink 1.3s ease-in-out infinite;
+}
+
+@keyframes siegeStroke {
+  0%, 100% { stroke-opacity: 1; }
+  50% { stroke-opacity: 0.28; }
+}
+
+.siegePulse {
+  animation: siegeStroke 0.9s ease-in-out infinite;
+}
+
+@keyframes dashFlow {
+  to { stroke-dashoffset: -26; }
+}
+
+.routeFlow {
+  animation: dashFlow 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ledPulse,
+  .siegePulse,
+  .routeFlow {
+    animation: none;
+  }
+}
+
+.chassis :focus-visible {
+  outline: 2px solid #eab042;
+  outline-offset: 2px;
+}

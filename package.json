@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",
+    "@supabase/supabase-js": "^2.121.0",
     "lucide-react": "^1.92.0",
     "next": "^16.5.1",
     "pako": "^3.0.3",

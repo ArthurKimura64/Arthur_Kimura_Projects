@@ -1,0 +1,459 @@
+{
+  "match": {
+    "tickMs": 1000,
+    "extractionSeconds": 30,
+    "initialCredits": 300,
+    "maxIdleHunters": 6,
+    "maxSectorGarrison": 2,
+    "expansionTaxStepPercent": 8,
+    "dismissRefundPercent": 50,
+    "defaultRivalCount": 3,
+    "baseIncomePerSecond": 2,
+    "maxTeams": 4,
+    "minTeams": 2,
+    "allowPauseInMultiplayer": false
+  },
+  "market": {
+    "maxLiveRequests": 8,
+    "requestSpawnSeconds": 12,
+    "requestLifeRange": [
+      150,
+      170
+    ],
+    "maxLiveHunters": 3,
+    "hunterSpawnSeconds": 16,
+    "hunterLifeRange": [
+      45,
+      60
+    ],
+    "maxLiveHackers": 2,
+    "hackerSpawnSeconds": 24,
+    "hackerLifeRange": [
+      40,
+      55
+    ],
+    "initialRequests": 5,
+    "initialHunters": 2,
+    "initialHackers": 1,
+    "rankWeights": [
+      {
+        "rank": "C",
+        "weight": 42
+      },
+      {
+        "rank": "B",
+        "weight": 32
+      },
+      {
+        "rank": "A",
+        "weight": 18
+      },
+      {
+        "rank": "S",
+        "weight": 8
+      }
+    ],
+    "botPromoteCooldownSeconds": 24
+  },
+  "ranks": {
+    "C": {
+      "rank": "C",
+      "power": 1,
+      "baseCost": 120,
+      "promoteCost": null,
+      "nextRank": "B",
+      "actionSeconds": 7,
+      "injurySeconds": 14
+    },
+    "B": {
+      "rank": "B",
+      "power": 2,
+      "baseCost": 260,
+      "promoteCost": 150,
+      "nextRank": "A",
+      "actionSeconds": 5,
+      "injurySeconds": 15
+    },
+    "A": {
+      "rank": "A",
+      "power": 4,
+      "baseCost": 540,
+      "promoteCost": 300,
+      "nextRank": "S",
+      "actionSeconds": 4,
+      "injurySeconds": 17
+    },
+    "S": {
+      "rank": "S",
+      "power": 8,
+      "baseCost": 1100,
+      "promoteCost": 600,
+      "nextRank": null,
+      "actionSeconds": 3,
+      "injurySeconds": 19
+    }
+  },
+  "sectorTiers": {
+    "1": {
+      "tier": 1,
+      "label": "Periferia",
+      "minerCost": 90,
+      "minerIncome": 3,
+      "hex": "#7c8578"
+    },
+    "2": {
+      "tier": 2,
+      "label": "Comercial",
+      "minerCost": 160,
+      "minerIncome": 5,
+      "hex": "#5ba4b0"
+    },
+    "3": {
+      "tier": 3,
+      "label": "Corporativo",
+      "minerCost": 260,
+      "minerIncome": 8,
+      "hex": "#d97f42"
+    },
+    "4": {
+      "tier": 4,
+      "label": "Elite",
+      "minerCost": 390,
+      "minerIncome": 12,
+      "hex": "#eab042"
+    }
+  },
+  "territory": {
+    "neutralCaptureCost": 30,
+    "rivalInvasionCost": 60,
+    "scanCost": 50,
+    "salvagePerEnemyPower": 50,
+    "shieldDurationSeconds": 20,
+    "wrongClickPenaltySeconds": 1,
+    "defenseFailStealPerEnemyPower": 35,
+    "shieldCooldownSeconds": 40,
+    "breachMinerDisableSeconds": 30
+  },
+  "treasure": {
+    "foundProgress": 15,
+    "lockProgress": 30,
+    "lockCost": 240,
+    "prepProgressEach": 20,
+    "extractionCost": 650,
+    "prepTasks": [
+      {
+        "id": "prep_sec",
+        "name": "Desativar Segurança",
+        "cost": 140,
+        "baseSeconds": 9
+      },
+      {
+        "id": "prep_tunnel",
+        "name": "Abrir Acesso Subterrâneo",
+        "cost": 200,
+        "baseSeconds": 11
+      },
+      {
+        "id": "prep_escape",
+        "name": "Preparar Rota de Fuga",
+        "cost": 280,
+        "baseSeconds": 13
+      }
+    ]
+  },
+  "hackers": {
+    "emergencyEmpCost": 620,
+    "ranks": [
+      {
+        "rank": "C",
+        "power": 1,
+        "cost": 110,
+        "enemyStealCredits": 100,
+        "ops": [
+          {
+            "id": "siphon_c",
+            "label": "Sifão Leve",
+            "desc": "Rouba até $130 do rival",
+            "type": "SIPHON",
+            "amount": 130
+          },
+          {
+            "id": "jammer_c",
+            "label": "Jammer",
+            "desc": "Congela ações do rival por 12s",
+            "type": "FREEZE",
+            "seconds": 12
+          }
+        ]
+      },
+      {
+        "rank": "B",
+        "power": 2,
+        "cost": 220,
+        "enemyStealCredits": 180,
+        "ops": [
+          {
+            "id": "spoof_b",
+            "label": "Pista Falsa",
+            "desc": "Sabota pistas ou 1 preparo do rival (-20%) + trava 8s",
+            "type": "SPOOF",
+            "seconds": 8
+          },
+          {
+            "id": "siphon_b",
+            "label": "Sifão Médio",
+            "desc": "Rouba até $240 do rival",
+            "type": "SIPHON",
+            "amount": 240
+          }
+        ]
+      },
+      {
+        "rank": "A",
+        "power": 4,
+        "cost": 420,
+        "enemyStealCredits": 280,
+        "ops": [
+          {
+            "id": "ransom_a",
+            "label": "Ransomware",
+            "desc": "Trava 20s ou força o rival a queimar $260",
+            "type": "RANSOM",
+            "seconds": 20,
+            "buyout": 260,
+            "fastSeconds": 6
+          },
+          {
+            "id": "siphon_a",
+            "label": "Sifão Pesado",
+            "desc": "Rouba até $380 do rival",
+            "type": "SIPHON",
+            "amount": 380
+          }
+        ]
+      },
+      {
+        "rank": "S",
+        "power": 8,
+        "cost": 780,
+        "enemyStealCredits": 400,
+        "ops": [
+          {
+            "id": "emp_s",
+            "label": "Corte EMP",
+            "desc": "Cancela Extração rival, sabota 1 preparo e trava 10s",
+            "type": "EMP",
+            "seconds": 10,
+            "requiresExtracting": true
+          },
+          {
+            "id": "total_s",
+            "label": "Invasão Total",
+            "desc": "Sabota 1 preparo, trava 10s e rouba até $320",
+            "type": "TOTAL",
+            "seconds": 10,
+            "amount": 320
+          }
+        ]
+      }
+    ]
+  },
+  "consumables": [
+    {
+      "id": "medkit",
+      "tag": "TEMPO",
+      "name": "Kit Médico de Campo",
+      "cost": 120,
+      "maxStack": 2,
+      "desc": "Cura na hora 1 caçador ferido na Base para manter pressão no mapa."
+    },
+    {
+      "id": "sector_shield",
+      "tag": "DEFESA",
+      "name": "Escudo de Setor (20s)",
+      "cost": 200,
+      "maxStack": 2,
+      "desc": "Blindagem proativa de 20s em 1 setor seu (não cancela cerco ativo; recarga 40s no setor)."
+    },
+    {
+      "id": "breach_charge",
+      "tag": "COUNTER",
+      "name": "Carga de Brecha",
+      "cost": 180,
+      "maxStack": 2,
+      "desc": "Disparada em setor rival no Mapa: estoura Escudo ativo na hora (ativa recarga 40s) ou desliga o Minerador por 30s."
+    },
+    {
+      "id": "auto_purge",
+      "tag": "CIBER",
+      "name": "Purge Seletivo",
+      "cost": 260,
+      "maxStack": 1,
+      "desc": "Neutraliza na hora Hackers Rank C, B ou A (NÃO bloqueia Rank S nem EMP de Extração)."
+    }
+  ],
+  "upgrades": [
+    {
+      "id": "rapid_ops",
+      "category": "TEMPO",
+      "name": "Operações Rápidas",
+      "cost": 220,
+      "requires": null,
+      "desc": "Reduz em -2s o tempo de Capturas Neutras, Varreduras de Pista e Preparos do Cofre."
+    },
+    {
+      "id": "infirmary",
+      "category": "TEMPO",
+      "name": "Enfermaria Avançada",
+      "cost": 220,
+      "requires": null,
+      "desc": "Corta pela metade (-50%) o tempo de recuperação de caçadores feridos."
+    },
+    {
+      "id": "collect_logistics",
+      "category": "ECONOMIA",
+      "name": "Logística de Coleta",
+      "cost": 340,
+      "requires": null,
+      "desc": "Aumenta em +35% a renda passiva de todos os seus mineradores ativos."
+    },
+    {
+      "id": "assault_doctrine",
+      "category": "ATAQUE",
+      "name": "Doutrina de Assalto",
+      "cost": 280,
+      "requires": null,
+      "desc": "Dá +2s ao invadir setores rivais (bots: +12% chance) e aumenta o saque de conquista em +30%."
+    },
+    {
+      "id": "fortification",
+      "category": "DEFESA",
+      "name": "Fortificação Territorial",
+      "cost": 280,
+      "requires": null,
+      "desc": "Rivais humanos perdem -2s no minigame ao invadir seus setores (bots perdem -12% chance)."
+    },
+    {
+      "id": "firewall_1",
+      "category": "CIBER",
+      "name": "Firewall Determinístico Nív. 1",
+      "cost": 250,
+      "requires": null,
+      "desc": "Sem sorte: +2s na defesa contra Hackers, -1 popup e amplia o Lockdown pós-hack para 14s."
+    },
+    {
+      "id": "firewall_2",
+      "category": "CIBER",
+      "name": "Firewall Determinístico Nív. 2",
+      "cost": 480,
+      "requires": "firewall_1",
+      "desc": "+4s na defesa, -2 popups, erro em Rank S cai para -1s, Lockdown 18s e reduz em 35% roubo/congelamento se falhar."
+    }
+  ],
+  "pvp": {
+    "postHackLockdownSeconds": 10,
+    "botSiegeBaseSeconds": 7,
+    "botSiegeVarianceSeconds": 3,
+    "botHackBaseSeconds": 5,
+    "botHackVarianceSeconds": 2,
+    "botFirewallDefenseBonus": {
+      "0": 0.15,
+      "1": 0.4,
+      "2": 0.65
+    },
+    "siegeCancelRefundPercent": 50,
+    "sectorShieldBlocksActiveSiege": false,
+    "lockdownByFirewallLevel": {
+      "0": 10,
+      "1": 14,
+      "2": 18
+    },
+    "firewallLevel2DamageReduction": 0.35,
+    "assaultSalvageBonusPercent": 30,
+    "assaultBotWinBonus": 0.12,
+    "fortificationBotDefensePenalty": 0.12,
+    "collectLogisticsBonusPercent": 35,
+    "autoPurgeAllowedRanks": [
+      "C",
+      "B",
+      "A"
+    ]
+  },
+  "twoAxisDifficulty": {
+    "lockTiers": {
+      "LIGHT": {
+        "level": 1,
+        "label": "Leve",
+        "maxPower": 2,
+        "hackerRank": "C"
+      },
+      "MEDIUM": {
+        "level": 2,
+        "label": "Média",
+        "maxPower": 4,
+        "hackerRank": "B"
+      },
+      "HEAVY": {
+        "level": 3,
+        "label": "Pesada",
+        "maxPower": 8,
+        "hackerRank": "A"
+      },
+      "ARMORED": {
+        "level": 4,
+        "label": "Blindada",
+        "maxPower": 99,
+        "hackerRank": "S"
+      }
+    },
+    "ratioTimeModifiers": [
+      {
+        "minRatio": 4.0,
+        "label": "Dominante",
+        "timeDelta": 4,
+        "wrongPenalty": 1,
+        "botWinChance": 0.92
+      },
+      {
+        "minRatio": 2.0,
+        "label": "Favorável",
+        "timeDelta": 2,
+        "wrongPenalty": 1,
+        "botWinChance": 0.75
+      },
+      {
+        "minRatio": 1.25,
+        "label": "Vantagem",
+        "timeDelta": 1,
+        "wrongPenalty": 1,
+        "botWinChance": 0.6
+      },
+      {
+        "minRatio": 0.8,
+        "label": "Equilibrado",
+        "timeDelta": 0,
+        "wrongPenalty": 1,
+        "botWinChance": 0.45
+      },
+      {
+        "minRatio": 0.5,
+        "label": "Desfavorável",
+        "timeDelta": -1,
+        "wrongPenalty": 1,
+        "botWinChance": 0.22
+      },
+      {
+        "minRatio": 0.0,
+        "label": "Extremo",
+        "timeDelta": -2,
+        "wrongPenalty": 2,
+        "botWinChance": 0.08
+      }
+    ],
+    "firewallTimeBonus": {
+      "0": 0,
+      "1": 2,
+      "2": 4
+    }
+  }
+}

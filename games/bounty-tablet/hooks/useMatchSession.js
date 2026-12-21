@@ -1,0 +1,89 @@
+'use client';
+
+import { useEffect, useState, useRef, useMemo, useCallback } from 'react';
+import config from '../data/gameConfig.json';
+import world from '../data/worldData.json';
+import { buildUniqueEdges } from '../engine/utils.js';
+import { createLocalAdapter } from '../engine/adapters/localAdapter.js';
+
+// Hook unificado (Solo offline via localAdapter OU Online via onlineAdapter):
+// A UI inteira do MERC-OS consome apenas este hook, sem saber se a partida é local ou Supabase.
+export function useMatchSession({
+  externalAdapter = null,
+  humanUserId = null,
+  humanCodename = 'Guilda',
+  humanColor = '#62c370',
+  initialRivalCount = null,
+} = {}) {
+  const adapterRef = useRef(null);
+  const [snapshot, setSnapshot] = useState({
+    mode: 'SOLO',
+    paused: false,
+    lastError: null,
+    connectionState: 'CONNECTED',
+    isTickLeader: false,
+    view: null,
+  });
+
+  useEffect(() => {
+    const adapter =
+      externalAdapter ||
+      createLocalAdapter({
+        config,
+        world,
+        humanUserId,
+        humanCodename,
+        humanColor,
+      });
+
+    adapterRef.current = adapter;
+    const unsubscribe = adapter.subscribe((nextSnap) => setSnapshot(nextSnap));
+
+    if (!externalAdapter) {
+      adapter.reset({ rivalCount: initialRivalCount || config.match.defaultRivalCount });
+    } else {
+      setSnapshot(adapter.getSnapshot());
+      adapter.connect?.();
+    }
+
+    return () => {
+      unsubscribe();
+      if (!externalAdapter) adapter.destroy();
+    };
+  }, [externalAdapter, humanUserId, humanCodename, humanColor, initialRivalCount]);
+
+  const sendAction = useCallback((type, payload = {}) => {
+    return adapterRef.current?.sendAction(type, payload);
+  }, []);
+
+  const reset = useCallback((opts = {}) => {
+    adapterRef.current?.reset?.(opts);
+  }, []);
+
+  const togglePause = useCallback(() => {
+    adapterRef.current?.togglePause?.();
+  }, []);
+
+  const view = snapshot.view;
+  const edges = useMemo(
+    () => (view?.sectors ? buildUniqueEdges(view.sectors) : []),
+    [view?.matchId, view?.teamCount, Boolean(view)]
+  );
+
+  return {
+    ready: Boolean(view),
+    mode: snapshot.mode,
+    paused: snapshot.paused,
+    lastError: snapshot.lastError,
+    connectionState: snapshot.connectionState || 'CONNECTED',
+    isTickLeader: Boolean(snapshot.isTickLeader),
+    view,
+    edges,
+    config,
+    actions: {
+      sendAction,
+      reset,
+      togglePause,
+    },
+  };
+}
