@@ -4,6 +4,10 @@ import {
   loadRoomAndMember,
   syncAndMutateMatch,
 } from '../../../../lib/bounty/matchServer.js';
+import {
+  sanitizeClientAction,
+  checkRateLimit,
+} from '../../../../lib/bounty/security.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,17 +19,27 @@ export async function POST(request) {
       return NextResponse.json({ ok: false, error: { code: 'UNAUTHORIZED', message: auth.error } }, { status: auth.status });
     }
 
+    const rl = checkRateLimit({ userId: auth.user.id, bucket: 'MATCH_ACTION' });
+    if (!rl.ok) {
+      return NextResponse.json({ ok: false, error: rl.error }, { status: 429 });
+    }
+
     const body = await request.json().catch(() => ({}));
     const { roomId, type, payload } = body;
-    if (!roomId || typeof type !== 'string') {
+    if (typeof roomId !== 'string' || !roomId.trim() || typeof type !== 'string') {
       return NextResponse.json(
         { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'roomId e type são obrigatórios.' } },
         { status: 400 }
       );
     }
 
+    const sanitized = sanitizeClientAction({ type, payload });
+    if (!sanitized.ok) {
+      return NextResponse.json({ ok: false, error: sanitized.error }, { status: 400 });
+    }
+
     const admin = getSupabaseAdminClient();
-    const loaded = await loadRoomAndMember({ admin, roomId, userId: auth.user.id, allowCache: true });
+    const loaded = await loadRoomAndMember({ admin, roomId: roomId.trim(), userId: auth.user.id, allowCache: true });
     if (!loaded.ok) {
       return NextResponse.json({ ok: false, error: loaded.error }, { status: loaded.status });
     }
@@ -43,7 +57,7 @@ export async function POST(request) {
       room,
       players,
       actorTeamId: myPlayer.team_id,
-      action: { type, payload: payload || {} },
+      action: sanitized.action,
       awaitBroadcast: false,
       excludeActorFromBroadcast: true,
     });

@@ -1,4 +1,4 @@
-// Executor único de todas as 9 suítes offline (rode com: node games/bounty-tablet/verifyAll.mjs)
+// Executor único de todas as 11 suítes offline (rode com: node games/bounty-tablet/verifyAll.mjs)
 import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,8 @@ const suites = [
   'lib/bounty/verifyStage4.mjs',
   'games/bounty-tablet/engine/adapters/verifyStage5.mjs',
   'games/bounty-tablet/engine/tutorial/verifyTutorial.mjs',
+  'games/bounty-tablet/engine/core/verifyBotAndWttg.mjs',
+  'lib/bounty/verifyHardening.mjs',
 ];
 
 for (const suite of suites) {
@@ -23,5 +25,5 @@ for (const suite of suites) {
 }
 
 console.log('\n==============================================================');
-console.log('TODAS AS 9 SUÍTES DO MERC-OS // BOUNTY TABLET PASSARAM 100%!');
+console.log('TODAS AS 11 SUÍTES DO MERC-OS // BOUNTY TABLET PASSARAM 100%!');
 console.log('==============================================================');

@@ -22,6 +22,7 @@ export function useMatchSession({
     lastError: null,
     connectionState: 'CONNECTED',
     isTickLeader: false,
+    pendingActions: 0,
     view: null,
   });
 
@@ -77,6 +78,7 @@ export function useMatchSession({
     lastError: snapshot.lastError,
     connectionState: snapshot.connectionState || 'CONNECTED',
     isTickLeader: Boolean(snapshot.isTickLeader),
+    pendingActions: Number(snapshot.pendingActions || 0),
     view,
     edges,
     config,

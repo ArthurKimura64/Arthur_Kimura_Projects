@@ -345,7 +345,7 @@
       "codename": "Viper",
       "style": "Agressivo",
       "color": "#de5246",
-      "initialCredits": 280,
+      "initialCredits": 300,
       "graceSeconds": 24,
       "attackCooldown": 28,
       "decisionInterval": 2,

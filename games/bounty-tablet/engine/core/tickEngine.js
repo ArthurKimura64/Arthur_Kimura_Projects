@@ -248,8 +248,10 @@ export function processServerTick({ state, config, world, extraHandlers = null }
     const nextBotMemory = t.botMemory
       ? {
           ...t.botMemory,
-          attackCooldown: Math.max(0, t.botMemory.attackCooldown - 1),
-          promoteCooldown: Math.max(0, t.botMemory.promoteCooldown - 1),
+          siegeCooldown: Math.max(0, (t.botMemory.siegeCooldown ?? t.botMemory.attackCooldown ?? 0) - 1),
+          hackCooldown: Math.max(0, (t.botMemory.hackCooldown ?? t.botMemory.attackCooldown ?? 0) - 1),
+          attackCooldown: Math.max(0, (t.botMemory.attackCooldown ?? 0) - 1),
+          promoteCooldown: Math.max(0, (t.botMemory.promoteCooldown ?? 0) - 1),
         }
       : null;
 
@@ -433,8 +435,13 @@ export function processServerTick({ state, config, world, extraHandlers = null }
     reqTick,
   };
 
-  // 6. Decisões dos Bots (emitem EXATAMENTE as mesmas ações de jogadores humanos via dispatchAction!)
-  for (const tid of next.teamOrder) {
+  // 6. Decisões dos Bots com rotação justa de ordem (elimina viés de team_2 em ofertas disputadas!)
+  const rotOffset = next.teamOrder.length > 0 ? next.elapsed % next.teamOrder.length : 0;
+  const rotatedTeamOrder = [
+    ...next.teamOrder.slice(rotOffset),
+    ...next.teamOrder.slice(0, rotOffset),
+  ];
+  for (const tid of rotatedTeamOrder) {
     const bot = next.teams[tid];
     if (!bot?.isBot || bot.status !== TEAM_STATUS.ACTIVE) continue;
 
@@ -467,10 +474,23 @@ export function processServerTick({ state, config, world, extraHandlers = null }
       });
       if (res.ok) {
         next = res.state;
-        if (act.type === ACTION_TYPES.START_SECTOR_SIEGE || act.type === ACTION_TYPES.HIRE_HACKER_OFFER) {
+        if (act.type === ACTION_TYPES.START_SECTOR_SIEGE) {
           next = updateTeam(next, tid, (t) => ({
             ...t,
-            botMemory: { ...t.botMemory, attackCooldown: profile.attackCooldown },
+            botMemory: {
+              ...t.botMemory,
+              siegeCooldown: profile.attackCooldown,
+              attackCooldown: profile.attackCooldown,
+            },
+          }));
+        } else if (act.type === ACTION_TYPES.HIRE_HACKER_OFFER) {
+          next = updateTeam(next, tid, (t) => ({
+            ...t,
+            botMemory: {
+              ...t.botMemory,
+              hackCooldown: profile.attackCooldown,
+              attackCooldown: profile.attackCooldown,
+            },
           }));
         } else if (act.type === ACTION_TYPES.PROMOTE_HUNTER) {
           next = updateTeam(next, tid, (t) => ({

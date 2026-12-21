@@ -4,6 +4,7 @@ import {
   loadRoomAndMember,
   syncAndMutateMatch,
 } from '../../../../lib/bounty/matchServer.js';
+import { checkRateLimit } from '../../../../lib/bounty/security.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,8 +16,13 @@ export async function POST(request) {
       return NextResponse.json({ ok: false, error: { code: 'UNAUTHORIZED', message: auth.error } }, { status: auth.status });
     }
 
+    const rl = checkRateLimit({ userId: auth.user.id, bucket: 'MATCH_TICK' });
+    if (!rl.ok) {
+      return NextResponse.json({ ok: false, error: rl.error }, { status: 429 });
+    }
+
     const body = await request.json().catch(() => ({}));
-    const roomId = body.roomId;
+    const roomId = typeof body.roomId === 'string' ? body.roomId.trim() : '';
     if (!roomId) {
       return NextResponse.json({ ok: false, error: { code: 'MISSING_ROOM', message: 'roomId obrigatório.' } }, { status: 400 });
     }

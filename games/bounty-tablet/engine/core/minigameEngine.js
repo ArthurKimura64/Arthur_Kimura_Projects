@@ -6,18 +6,16 @@ export const MINIGAME_MODES = [
   'CHAIN',
   'HEX',
   'CODEMATCH',
-  'POPUPS',
   'SLIDER_SYNC',
   'WIRE_CUT',
   'CIPHER_MATH',
   'PATTERN_GRID',
+  'HEX_BREACH',   // Estilo WTTG2 NodeHexer: protocolo de matriz Hex (Linha <-> Coluna)
+  'BIT_MASK',     // Estilo WTTG Kernel: registrador binário (DEC->BIN e XOR bit-a-bit)
+  'DOS_BLOCKER',  // Estilo WTTG DosBlocker: firewall de pacotes IP/Porta/Protocolo
 ];
 
 const CMD_TOKENS = ['A1', 'B4', 'C9', 'D2'];
-const POPUP_TITLES = [
-  'ERR // 0x4F', 'PORTA EXPOSTA', 'KERNEL INVADIDO',
-  'DRENO DE REDE', 'BYPASS ATIVO', 'FALHA DE RELÉ',
-];
 
 const HEX_PAIRS_EASY = [
   ['A4-F9', 'X7-B2'], ['B7-C2', 'K9-M4'], ['D1-8E', 'Z3-5A'],
@@ -29,15 +27,6 @@ const HEX_PAIRS_HARD = [
   ['9A-4F', '9A-4E'], ['3B-7D', '3D-7D'], ['E2-5C', 'E2-6C'],
 ];
 
-const POPUP_ZONES = [
-  { top: 24, left: 7 },
-  { top: 24, left: 37 },
-  { top: 24, left: 66 },
-  { top: 54, left: 9 },
-  { top: 54, left: 39 },
-  { top: 54, left: 67 },
-];
-
 const WIRE_COLORS = [
   { key: 'RED',   label: 'VERMELHO', hex: '#de5246' },
   { key: 'AMBER', label: 'ÂMBAR',    hex: '#eab042' },
@@ -45,11 +34,18 @@ const WIRE_COLORS = [
   { key: 'BONE',  label: 'BRANCO',   hex: '#d8d2c4' },
 ];
 
-// EIXO A: Complexidade da Trava (carga pura do puzzle + tempo base neutro)
-// LIGHT (1) -> P1-P2 ou Hacker C
-// MEDIUM (2) -> P3-P4 ou Hacker B
-// HEAVY (3) -> P5-P8 ou Hacker A
-// ARMORED (4) -> P9+ ou Hacker S
+// Pool de 24 bytes únicos garante 100% de células distintas em matrizes 3x3 e 4x4 (zero ambiguidade!)
+const BREACH_HEX_POOL = [
+  '1C', '55', '7A', '9F', 'BD', 'E9', '3E', 'A4',
+  'C0', '2F', '8B', 'D4', '6E', 'F1', '4C', '0A',
+  'B7', '92', 'E3', '19', '68', '4F', 'A1', 'D8',
+];
+
+const DOS_SUBNETS = ['10.0', '192.168', '172.16'];
+const DOS_PROTOS = ['TCP', 'UDP', 'TLS'];
+const DOS_PORTS = [22, 80, 443, 445, 666, 8080];
+
+// EIXO A: Complexidade da Trava (11 minigames codificados equalizados entre LIGHT..ARMORED)
 const LOCK_SPEC_TABLE = {
   LIGHT: {
     key: 'LIGHT',
@@ -59,11 +55,13 @@ const LOCK_SPEC_TABLE = {
     CHAIN:        { count: 3, baseSeconds: 7 },
     HEX:          { options: 4, rounds: 1, hard: false, baseSeconds: 7 },
     CODEMATCH:    { grid: 4, rounds: 1, similarity: 0.25, baseSeconds: 7 },
-    POPUPS:       { count: 2, baseSeconds: 7 },
     SLIDER_SYNC:  { locks: 1, zoneWidth: 32, speed: 66, baseSeconds: 7 },
     WIRE_CUT:     { count: 4, complexRule: false, baseSeconds: 8 },
     CIPHER_MATH:  { chips: 4, solutionSize: 2, rounds: 1, baseSeconds: 8 },
     PATTERN_GRID: { size: 3, cells: 3, flashMs: 0, baseSeconds: 7 },
+    HEX_BREACH:   { size: 3, steps: 2, baseSeconds: 8 },
+    BIT_MASK:     { bits: 4, op: 'DEC', baseSeconds: 9 },
+    DOS_BLOCKER:  { count: 5, complexRule: false, baseSeconds: 9 },
   },
   MEDIUM: {
     key: 'MEDIUM',
@@ -73,39 +71,45 @@ const LOCK_SPEC_TABLE = {
     CHAIN:        { count: 5, baseSeconds: 8 },
     HEX:          { options: 6, rounds: 2, hard: false, baseSeconds: 9 },
     CODEMATCH:    { grid: 6, rounds: 1, similarity: 0.42, baseSeconds: 8 },
-    POPUPS:       { count: 3, baseSeconds: 9 },
     SLIDER_SYNC:  { locks: 2, zoneWidth: 24, speed: 84, baseSeconds: 10 },
     WIRE_CUT:     { count: 5, complexRule: false, baseSeconds: 10 },
     CIPHER_MATH:  { chips: 6, solutionSize: 2, rounds: 1, baseSeconds: 10 },
     PATTERN_GRID: { size: 3, cells: 4, flashMs: 1600, baseSeconds: 10 },
+    HEX_BREACH:   { size: 3, steps: 3, baseSeconds: 10 },
+    BIT_MASK:     { bits: 5, op: 'DEC', baseSeconds: 11 },
+    DOS_BLOCKER:  { count: 6, complexRule: false, baseSeconds: 10 },
   },
   HEAVY: {
     key: 'HEAVY',
     level: 3,
     label: 'Pesada',
-    SEQUENCE:     { count: 6, baseSeconds: 9 },
-    CHAIN:        { count: 6, baseSeconds: 9 },
-    HEX:          { options: 6, rounds: 2, hard: true, baseSeconds: 10 },
+    SEQUENCE:     { count: 7, baseSeconds: 9 },
+    CHAIN:        { count: 7, baseSeconds: 9 },
+    HEX:          { options: 6, rounds: 2, hard: true, baseSeconds: 11 },
     CODEMATCH:    { grid: 9, rounds: 2, similarity: 0.62, baseSeconds: 11 },
-    POPUPS:       { count: 5, baseSeconds: 10 },
     SLIDER_SYNC:  { locks: 2, zoneWidth: 18, speed: 102, baseSeconds: 11 },
     WIRE_CUT:     { count: 7, complexRule: true, baseSeconds: 12 },
-    CIPHER_MATH:  { chips: 8, solutionSize: 3, rounds: 2, baseSeconds: 13 },
-    PATTERN_GRID: { size: 3, cells: 5, flashMs: 1400, baseSeconds: 11 },
+    CIPHER_MATH:  { chips: 8, solutionSize: 3, rounds: 2, baseSeconds: 14 },
+    PATTERN_GRID: { size: 3, cells: 5, flashMs: 1450, baseSeconds: 11 },
+    HEX_BREACH:   { size: 4, steps: 3, baseSeconds: 12 },
+    BIT_MASK:     { bits: 5, op: 'XOR', baseSeconds: 12 },
+    DOS_BLOCKER:  { count: 7, complexRule: true, baseSeconds: 12 },
   },
   ARMORED: {
     key: 'ARMORED',
     level: 4,
     label: 'Blindada',
-    SEQUENCE:     { count: 8, baseSeconds: 10 },
-    CHAIN:        { count: 8, baseSeconds: 10 },
-    HEX:          { options: 8, rounds: 3, hard: true, baseSeconds: 11 },
+    SEQUENCE:     { count: 9, baseSeconds: 10 },
+    CHAIN:        { count: 9, baseSeconds: 10 },
+    HEX:          { options: 8, rounds: 3, hard: true, baseSeconds: 13 },
     CODEMATCH:    { grid: 12, rounds: 2, similarity: 0.72, baseSeconds: 13 },
-    POPUPS:       { count: 6, baseSeconds: 12 },
-    SLIDER_SYNC:  { locks: 3, zoneWidth: 14, speed: 118, baseSeconds: 13 },
+    SLIDER_SYNC:  { locks: 3, zoneWidth: 14, speed: 116, baseSeconds: 13 },
     WIRE_CUT:     { count: 8, complexRule: true, baseSeconds: 14 },
-    CIPHER_MATH:  { chips: 9, solutionSize: 3, rounds: 2, baseSeconds: 15 },
-    PATTERN_GRID: { size: 4, cells: 6, flashMs: 1550, baseSeconds: 14 },
+    CIPHER_MATH:  { chips: 9, solutionSize: 3, rounds: 2, baseSeconds: 17 },
+    PATTERN_GRID: { size: 4, cells: 6, flashMs: 1600, baseSeconds: 14 },
+    HEX_BREACH:   { size: 4, steps: 4, baseSeconds: 14 },
+    BIT_MASK:     { bits: 6, op: 'XOR', baseSeconds: 14 },
+    DOS_BLOCKER:  { count: 8, complexRule: true, baseSeconds: 14 },
   },
 };
 
@@ -197,7 +201,7 @@ export function getTwoAxisHackerPreview({ hackerRank, firewallLevel = 0, config 
 }
 
 // ============================================================================
-// GERADORES DE RODADAS DOS 9 MODOS
+// GERADORES DE RODADAS DOS 11 MODOS CODIFICADOS
 // ============================================================================
 
 export function createCodeMatchRound(gridSize = 9, similarity = 0.5) {
@@ -229,18 +233,6 @@ export function createHexRound(optionCount = 4, hard = true) {
       code: i === idx ? intruder : normal,
       isIntruder: i === idx,
     })),
-  };
-}
-
-export function createPopup(idx, zone = null) {
-  const z = zone || pick(POPUP_ZONES);
-  const jitterTop = Math.floor(Math.random() * 9) - 4;
-  const jitterLeft = Math.floor(Math.random() * 9) - 4;
-  return {
-    id: `pop_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-    title: pick(POPUP_TITLES),
-    top: clamp(z.top + jitterTop, 22, 64),
-    left: clamp(z.left + jitterLeft, 4, 72),
   };
 }
 
@@ -345,11 +337,177 @@ export function createPatternGridPuzzle(size = 3, cellCount = 4, flashMs = 1500)
   };
 }
 
+// 9. HEX_BREACH (estilo WTTG2 NodeHexer): matriz 3x3 ou 4x4 com bytes 100% únicos e trilha Linha<->Coluna garantida!
+export function createHexBreachPuzzle(size = 3, steps = 3) {
+  const pool = shuffle(BREACH_HEX_POOL).slice(0, size * size);
+  const cells = [];
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      cells.push({
+        id: `hb_${r}_${c}`,
+        row: r,
+        col: c,
+        code: pool[r * size + c],
+      });
+    }
+  }
+
+  const visited = new Set();
+  const path = [];
+  let axis = 'ROW';
+  let curLine = randInt(0, size - 1);
+  const startRow = curLine;
+
+  for (let step = 0; step < steps; step += 1) {
+    const candidates = cells.filter(
+      (cell) => !visited.has(cell.id) && (axis === 'ROW' ? cell.row === curLine : cell.col === curLine)
+    );
+    const chosen = pick(candidates);
+    visited.add(chosen.id);
+    path.push(chosen);
+    axis = axis === 'ROW' ? 'COL' : 'ROW';
+    curLine = axis === 'COL' ? chosen.col : chosen.row;
+  }
+
+  return {
+    gridSize: size,
+    cells,
+    targetSequence: path.map((c) => c.code),
+    stepIndex: 0,
+    axis: 'ROW',
+    activeLine: startRow,
+    usedCellIds: [],
+  };
+}
+
+// 10. BIT_MASK (estilo WTTG Kernel Bitwise): DEC->BIN (LIGHT/MEDIUM) ou XOR bit-a-bit (HEAVY/ARMORED)
+export function createBitMaskPuzzle(bits = 4, op = 'DEC') {
+  const weights = Array.from({ length: bits }, (_, i) => 1 << (bits - 1 - i));
+  const emptyReg = Array.from({ length: bits }, () => 0);
+
+  if (op === 'DEC') {
+    const maxVal = (1 << bits) - 2;
+    const minVal = Math.max(3, 1 << (bits - 2));
+    const targetDecimal = randInt(minVal, maxVal);
+    const targetBits = weights.map((w) => ((targetDecimal & w) ? 1 : 0));
+    return {
+      op: 'DEC',
+      bits,
+      weights,
+      targetDecimal,
+      regA: null,
+      regB: null,
+      targetBits,
+      userBits: emptyReg,
+    };
+  }
+
+  // XOR entre dois pacotes binários de N bits (garante pelo menos 2 bits ligados na resposta)
+  let regA = [];
+  let regB = [];
+  let targetBits = [];
+  for (let guard = 0; guard < 30; guard += 1) {
+    regA = Array.from({ length: bits }, () => (Math.random() < 0.5 ? 1 : 0));
+    regB = Array.from({ length: bits }, () => (Math.random() < 0.5 ? 1 : 0));
+    targetBits = regA.map((a, i) => (a !== regB[i] ? 1 : 0));
+    const ones = targetBits.reduce((s, b) => s + b, 0);
+    if (ones >= 2 && ones <= bits - 1) break;
+  }
+
+  return {
+    op: 'XOR',
+    bits,
+    weights,
+    targetDecimal: null,
+    regA,
+    regB,
+    targetBits,
+    userBits: emptyReg,
+  };
+}
+
+// 11. DOS_BLOCKER (estilo WTTG DosBlocker): filtro de pacotes IP / Porta / Protocolo por regra do Kernel
+export function createDosBlockerPuzzle(count = 6, complexRule = false) {
+  const targetPort = pick([666, 445, 22]);
+  const targetSubnet = pick(DOS_SUBNETS);
+  const ruleKind = complexRule
+    ? pick(['UDP_HIGH_PORT', 'SUBNET_NOT_HTTPS', 'TCP_SUBNET'])
+    : pick(['PORT_MATCH', 'SUBNET_MATCH', 'PROTO_UDP']);
+
+  let ruleText = '';
+  if (ruleKind === 'PORT_MATCH') ruleText = `BLOQUEIE todos os pacotes na porta :${targetPort}`;
+  else if (ruleKind === 'SUBNET_MATCH') ruleText = `BLOQUEIE todos os IPs da sub-rede ${targetSubnet}.*`;
+  else if (ruleKind === 'PROTO_UDP') ruleText = 'BLOQUEIE todos os pacotes de protocolo UDP';
+  else if (ruleKind === 'UDP_HIGH_PORT') ruleText = 'BLOQUEIE pacotes UDP com porta > 400';
+  else if (ruleKind === 'SUBNET_NOT_HTTPS') ruleText = `BLOQUEIE IPs ${targetSubnet}.* que NÃO usem porta :443`;
+  else ruleText = `BLOQUEIE pacotes TCP na sub-rede ${targetSubnet}.*`;
+
+  const maliciousCount = clamp(Math.floor(count / 2), 2, Math.max(2, count - 2));
+  const packets = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const isMalicious = i < maliciousCount;
+    let subnet = pick(DOS_SUBNETS);
+    let proto = pick(DOS_PROTOS);
+    let port = pick(DOS_PORTS);
+
+    if (ruleKind === 'PORT_MATCH') {
+      port = isMalicious ? targetPort : pick(DOS_PORTS.filter((p) => p !== targetPort));
+    } else if (ruleKind === 'SUBNET_MATCH') {
+      subnet = isMalicious ? targetSubnet : pick(DOS_SUBNETS.filter((s) => s !== targetSubnet));
+    } else if (ruleKind === 'PROTO_UDP') {
+      proto = isMalicious ? 'UDP' : pick(['TCP', 'TLS']);
+    } else if (ruleKind === 'UDP_HIGH_PORT') {
+      if (isMalicious) {
+        proto = 'UDP';
+        port = pick([443, 445, 666, 8080]);
+      } else if (Math.random() < 0.5) {
+        proto = 'UDP';
+        port = pick([22, 80]);
+      } else {
+        proto = pick(['TCP', 'TLS']);
+        port = pick([443, 666, 8080]);
+      }
+    } else if (ruleKind === 'SUBNET_NOT_HTTPS') {
+      if (isMalicious) {
+        subnet = targetSubnet;
+        port = pick([22, 80, 445, 666, 8080]);
+      } else if (Math.random() < 0.5) {
+        subnet = targetSubnet;
+        port = 443;
+      } else {
+        subnet = pick(DOS_SUBNETS.filter((s) => s !== targetSubnet));
+        port = pick([80, 443, 666]);
+      }
+    } else if (isMalicious) {
+      proto = 'TCP';
+      subnet = targetSubnet;
+    } else if (Math.random() < 0.5) {
+      proto = pick(['UDP', 'TLS']);
+      subnet = targetSubnet;
+    } else {
+      proto = 'TCP';
+      subnet = pick(DOS_SUBNETS.filter((s) => s !== targetSubnet));
+    }
+
+    packets.push({
+      id: `pkt_${i + 1}`,
+      ip: `${subnet}.${randInt(1, 24)}.${randInt(10, 240)}`,
+      port,
+      proto,
+      isMalicious,
+      blocked: false,
+    });
+  }
+
+  return { ruleText, packets: shuffle(packets) };
+}
+
 export function buildTwoAxisPuzzle({
   lockSpec,
   timeDelta = 0,
   wrongPenalty = 1,
-  popupReduction = 0,
+  firewallLevel = 0,
   forcedMode = null,
 }) {
   const mode = forcedMode && MINIGAME_MODES.includes(forcedMode) ? forcedMode : pick(MINIGAME_MODES);
@@ -396,16 +554,16 @@ export function buildTwoAxisPuzzle({
     return { ...base, round: 1, totalRounds: modeSpec.rounds, ...createCipherMathRound(modeSpec.chips, modeSpec.solutionSize) };
   }
   if (mode === 'PATTERN_GRID') {
-    return { ...base, ...createPatternGridPuzzle(modeSpec.size, modeSpec.cells, modeSpec.flashMs) };
+    const flashMs = modeSpec.flashMs > 0 ? modeSpec.flashMs + firewallLevel * 350 : 0;
+    return { ...base, ...createPatternGridPuzzle(modeSpec.size, modeSpec.cells, flashMs) };
   }
-
-  const popCount = Math.max(2, modeSpec.count - popupReduction);
-  const zones = shuffle(POPUP_ZONES);
-  return {
-    ...base,
-    popups: Array.from({ length: popCount }, (_, i) => createPopup(i + 1, zones[i % zones.length])),
-    maxPopups: Math.min(8, popCount + 3),
-  };
+  if (mode === 'HEX_BREACH') {
+    return { ...base, ...createHexBreachPuzzle(modeSpec.size, modeSpec.steps) };
+  }
+  if (mode === 'BIT_MASK') {
+    return { ...base, ...createBitMaskPuzzle(modeSpec.bits, modeSpec.op) };
+  }
+  return { ...base, ...createDosBlockerPuzzle(modeSpec.count, modeSpec.complexRule) };
 }
 
 export function createTwoAxisSiegeModal({
@@ -436,8 +594,6 @@ export function createTwoAxisSiegeModal({
     forcedMode,
   });
 
-  const modeHint = puzzle.mode === 'POPUPS' ? ' • Feche pelo [X] no canto!' : '';
-
   return {
     id: modalId,
     kind: 'TERRITORY_ATTACK',
@@ -445,7 +601,7 @@ export function createTwoAxisSiegeModal({
     sectorId: sector.id,
     sectorName: sector.name,
     title: `INVASÃO // ${sector.name.toUpperCase()}`,
-    subtitle: `Trava ${lockSpec.label} [P${defenderPower}] • Margem ${preview.marginLabel} (${preview.timeDelta >= 0 ? `+${preview.timeDelta}s` : `${preview.timeDelta}s`}) vs ${defenderCodename}${modeHint}`,
+    subtitle: `Trava ${lockSpec.label} [P${defenderPower}] • Margem ${preview.marginLabel} (${preview.timeDelta >= 0 ? `+${preview.timeDelta}s` : `${preview.timeDelta}s`}) vs ${defenderCodename}`,
     marginLabel: preview.marginLabel,
     lastError: null,
     ...puzzle,
@@ -467,14 +623,9 @@ export function createTwoAxisHackerModal({
     lockSpec,
     timeDelta: preview.timeDelta,
     wrongPenalty: preview.wrongPenalty,
-    popupReduction: firewallLevel,
+    firewallLevel,
     forcedMode,
   });
-
-  const modeHint =
-    puzzle.mode === 'POPUPS'
-      ? 'Feche pelo [X] (evite o botão armadilha!)'
-      : `Bloquear ${hackerOffer.op.label}`;
 
   const allowedRanks = config?.pvp?.autoPurgeAllowedRanks || ['C', 'B', 'A'];
   const isEmp = Boolean(hackerOffer.isEmergencyEmp || hackerOffer.op?.type === 'EMP');
@@ -489,7 +640,7 @@ export function createTwoAxisHackerModal({
     isEmp,
     canAutoPurge,
     title: `INTRUSÃO // ${hackerOffer.codename} [${hackerOffer.rank}]`,
-    subtitle: `${attackerCodename} • Trava ${lockSpec.label} • ${preview.marginLabel} • ${modeHint}`,
+    subtitle: `${attackerCodename} • Trava ${lockSpec.label} • ${preview.marginLabel} • Bloquear ${hackerOffer.op.label}`,
     marginLabel: preview.marginLabel,
     lastError: null,
     ...puzzle,
@@ -497,88 +648,72 @@ export function createTwoAxisHackerModal({
 }
 
 // ============================================================================
-// AVALIADOR PURO DE RESPOSTA DOS 9 MODOS
+// AVALIADOR PURO DE RESPOSTAS DE MINIGAME (USADO NO SERVIDOR E NO CLIENTE!)
 // ============================================================================
 
 export function evaluateModalAnswer({ modal, value }) {
-  if (!modal) return { outcome: 'IGNORED', modal };
+  if (!modal) return { outcome: 'IGNORED', modal: null };
+
   const pen = modal.wrongPenalty || 1;
-
-  if (modal.mode === 'POPUPS') {
-    if (value === '__FAKE__') {
-      if (modal.popups.length >= modal.maxPopups) {
-        const leftSec = modal.remainingSeconds - pen;
-        if (leftSec <= 0) return { outcome: 'FAILED', modal: { ...modal, remainingSeconds: 0 } };
-        return {
-          outcome: 'CONTINUE',
-          modal: {
-            ...modal,
-            remainingSeconds: leftSec,
-            lastError: `ARMADILHA! Botão falso (-${pen}s). Clique no [X]!`,
-          },
-        };
-      }
-      return {
-        outcome: 'CONTINUE',
-        modal: {
-          ...modal,
-          popups: [...modal.popups, createPopup(modal.popups.length + 1)],
-          lastError: 'ARMADILHA! Botão falso abriu +1 janela. Use o [X] no canto!',
-        },
-      };
-    }
-
-    const left = modal.popups.filter((p) => p.id !== value);
-    if (left.length === 0) return { outcome: 'SOLVED', modal: { ...modal, popups: [] } };
-    return { outcome: 'CONTINUE', modal: { ...modal, popups: left, lastError: null } };
-  }
-
+  let solved = false;
   let wrong = false;
   let wrongMsg = `Erro! -${pen}s`;
-  let solved = false;
-  let nextModal = modal;
+  let nextModal = { ...modal };
 
   if (modal.mode === 'SEQUENCE') {
-    if (value !== modal.nextExpected) wrong = true;
-    else if (modal.nextExpected >= modal.nodes.length) solved = true;
-    else nextModal = { ...modal, nextExpected: modal.nextExpected + 1, lastError: null };
+    if (value === modal.nextExpected) {
+      if (value >= modal.nodes.length) solved = true;
+      else nextModal = { ...modal, nextExpected: modal.nextExpected + 1, lastError: null };
+    } else {
+      wrong = true;
+      wrongMsg = `Esperado ${modal.nextExpected}! -${pen}s`;
+    }
   } else if (modal.mode === 'CHAIN') {
-    if (value !== modal.sequence[modal.currentIndex]) wrong = true;
-    else if (modal.currentIndex + 1 >= modal.sequence.length) solved = true;
-    else nextModal = { ...modal, currentIndex: modal.currentIndex + 1, lastError: null };
+    if (value === modal.sequence[modal.currentIndex]) {
+      if (modal.currentIndex + 1 >= modal.sequence.length) solved = true;
+      else nextModal = { ...modal, currentIndex: modal.currentIndex + 1, lastError: null };
+    } else {
+      wrong = true;
+      wrongMsg = `Esperado ${modal.sequence[modal.currentIndex]}! -${pen}s`;
+    }
   } else if (modal.mode === 'HEX') {
-    if (!modal.options.find((o) => o.id === value)?.isIntruder) wrong = true;
-    else if ((modal.round || 1) >= (modal.totalRounds || 1)) solved = true;
-    else nextModal = { ...modal, round: (modal.round || 1) + 1, ...createHexRound(modal.optionCount || 4, modal.hardHex !== false), lastError: null };
+    const picked = modal.options.find((o) => o.id === value);
+    if (!picked) return { outcome: 'IGNORED', modal };
+    if (picked.isIntruder) {
+      if ((modal.round || 1) >= (modal.totalRounds || 1)) solved = true;
+      else nextModal = { ...modal, round: (modal.round || 1) + 1, ...createHexRound(modal.optionCount, modal.hardHex), lastError: null };
+    } else {
+      wrong = true;
+      wrongMsg = `Byte normal! Encontre o diferente. -${pen}s`;
+    }
   } else if (modal.mode === 'CODEMATCH') {
-    if (value !== modal.targetCode) wrong = true;
-    else if (modal.round >= modal.totalRounds) solved = true;
-    else nextModal = { ...modal, round: modal.round + 1, ...createCodeMatchRound(modal.gridSize || 9, modal.similarity ?? 0.5), lastError: null };
+    if (value === modal.targetCode) {
+      if ((modal.round || 1) >= (modal.totalRounds || 1)) solved = true;
+      else nextModal = { ...modal, round: (modal.round || 1) + 1, ...createCodeMatchRound(modal.gridSize, modal.similarity), lastError: null };
+    } else {
+      wrong = true;
+      wrongMsg = `Assinatura errada! Alvo: ${modal.targetCode}. -${pen}s`;
+    }
   } else if (modal.mode === 'SLIDER_SYNC') {
     const pos = Number(value);
     const inside = pos >= modal.zoneStart && pos <= modal.zoneStart + modal.zoneWidth;
-    if (!inside) {
-      wrong = true;
-      wrongMsg = `Fora da faixa de frequência! -${pen}s`;
-    } else if (modal.locksDone + 1 >= modal.locksTarget) {
-      solved = true;
+    if (inside) {
+      const done = modal.locksDone + 1;
+      if (done >= modal.locksTarget) solved = true;
+      else nextModal = { ...modal, locksDone: done, zoneStart: createSliderZone(modal.zoneWidth, modal.zoneStart), lastError: null };
     } else {
-      nextModal = {
-        ...modal,
-        locksDone: modal.locksDone + 1,
-        zoneStart: createSliderZone(modal.zoneWidth, modal.zoneStart),
-        lastError: null,
-      };
+      wrong = true;
+      wrongMsg = `Fora da janela de sincronia! -${pen}s`;
     }
   } else if (modal.mode === 'WIRE_CUT') {
-    const w = modal.wires.find((x) => x.id === value);
-    if (!w || w.cut) return { outcome: 'IGNORED', modal };
-    if (!w.shouldCut) {
+    const wire = modal.wires.find((w) => w.id === value);
+    if (!wire || wire.cut) return { outcome: 'IGNORED', modal };
+    if (!wire.shouldCut) {
       wrong = true;
-      wrongMsg = `Cabo errado (${w.slot})! -${pen}s`;
+      wrongMsg = `Cabo errado (${wire.slot})! -${pen}s`;
     } else {
-      const updatedWires = modal.wires.map((x) => (x.id === value ? { ...x, cut: true } : x));
-      if (updatedWires.every((x) => !x.shouldCut || x.cut)) solved = true;
+      const updatedWires = modal.wires.map((w) => (w.id === value ? { ...w, cut: true } : w));
+      if (updatedWires.every((w) => !w.shouldCut || w.cut)) solved = true;
       else nextModal = { ...modal, wires: updatedWires, lastError: null };
     }
   } else if (modal.mode === 'CIPHER_MATH') {
@@ -621,6 +756,62 @@ export function evaluateModalAnswer({ modal, value }) {
       const nextMatched = [...modal.matchedCells, cell];
       if (nextMatched.length >= modal.pattern.length) solved = true;
       else nextModal = { ...modal, matchedCells: nextMatched, lastError: null };
+    }
+  } else if (modal.mode === 'HEX_BREACH') {
+    const cell = modal.cells.find((c) => c.id === value);
+    if (!cell || modal.usedCellIds.includes(cell.id)) return { outcome: 'IGNORED', modal };
+    const onActiveLine = modal.axis === 'ROW' ? cell.row === modal.activeLine : cell.col === modal.activeLine;
+    if (!onActiveLine) return { outcome: 'IGNORED', modal };
+
+    const expected = modal.targetSequence[modal.stepIndex];
+    if (cell.code === expected) {
+      const nextStep = modal.stepIndex + 1;
+      if (nextStep >= modal.targetSequence.length) {
+        solved = true;
+      } else {
+        const nextAxis = modal.axis === 'ROW' ? 'COL' : 'ROW';
+        const nextLine = nextAxis === 'COL' ? cell.col : cell.row;
+        nextModal = {
+          ...modal,
+          stepIndex: nextStep,
+          axis: nextAxis,
+          activeLine: nextLine,
+          usedCellIds: [...modal.usedCellIds, cell.id],
+          lastError: null,
+        };
+      }
+    } else {
+      wrong = true;
+      wrongMsg = `Byte ${cell.code} inválido! Esperado ${expected}. -${pen}s`;
+    }
+  } else if (modal.mode === 'BIT_MASK') {
+    if (value === '__SUBMIT__') {
+      let mismatch = 0;
+      for (let i = 0; i < modal.targetBits.length; i += 1) {
+        if (modal.userBits[i] !== modal.targetBits[i]) mismatch += 1;
+      }
+      if (mismatch === 0) {
+        solved = true;
+      } else {
+        wrong = true;
+        wrongMsg = `${mismatch} bit${mismatch > 1 ? 's' : ''} incorreto${mismatch > 1 ? 's' : ''}! -${pen}s`;
+      }
+    } else {
+      const idx = Number(value);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= modal.bits) return { outcome: 'IGNORED', modal };
+      const nextBits = modal.userBits.map((b, i) => (i === idx ? (b === 1 ? 0 : 1) : b));
+      nextModal = { ...modal, userBits: nextBits, lastError: null };
+    }
+  } else if (modal.mode === 'DOS_BLOCKER') {
+    const pkt = modal.packets.find((p) => p.id === value);
+    if (!pkt || pkt.blocked) return { outcome: 'IGNORED', modal };
+    if (!pkt.isMalicious) {
+      wrong = true;
+      wrongMsg = `Tráfego legítimo (${pkt.ip}:${pkt.port})! -${pen}s`;
+    } else {
+      const nextPackets = modal.packets.map((p) => (p.id === value ? { ...p, blocked: true } : p));
+      if (nextPackets.every((p) => !p.isMalicious || p.blocked)) solved = true;
+      else nextModal = { ...modal, packets: nextPackets, lastError: null };
     }
   }
 

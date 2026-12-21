@@ -151,7 +151,7 @@ export function decideBotActions({ state, botTeamId, config, world }) {
       return bPri - aPri;
     })[0];
 
-  // Reação defensiva durante cerco: reforça guarnição com caçador livre (Escudo agora é proativo!)
+  // Reação defensiva durante cerco: reforça guarnição OU promove defensor no ato!
   if (incomingSiege) {
     const sec = state.sectors[incomingSiege.sectorId];
     const important = sec && (sec.id === state.treasureSectorId || sec.hasMiner || sec.tier >= 3);
@@ -161,16 +161,36 @@ export function decideBotActions({ state, botTeamId, config, world }) {
       if (stationed.length < config.match.maxSectorGarrison && idle.length > 0) {
         const strong = [...idle].sort((a, b) => config.ranks[b.rank].power - config.ranks[a.rank].power)[0];
         queue(ACTION_TYPES.REINFORCE_SECTOR, { sectorId: sec.id, hunterId: strong.id }, 0, [strong.id]);
+      } else if (stationed.length > 0) {
+        const promotableGuard = [...stationed]
+          .filter((h) => config.ranks[h.rank]?.nextRank)
+          .sort((a, b) => config.ranks[a.rank].power - config.ranks[b.rank].power)[0];
+        if (promotableGuard) {
+          const nextRank = config.ranks[promotableGuard.rank].nextRank;
+          const pCost = config.ranks[nextRank].promoteCost;
+          if (projectedCredits >= pCost) {
+            queue(ACTION_TYPES.PROMOTE_HUNTER, { hunterId: promotableGuard.id }, pCost);
+          }
+        }
       }
     }
   }
 
-  // Curar caçador forte ferido se tiver Kit Médico
-  if ((team.inventory.medkit || 0) > 0) {
-    const injured = team.roster
-      .filter((h) => h.status === HUNTER_STATUS.INJURED)
-      .sort((a, b) => config.ranks[b.rank].power - config.ranks[a.rank].power)[0];
-    if (injured) queue(ACTION_TYPES.HEAL_HUNTER, { hunterId: injured.id });
+  // Curar caçador forte ferido (usa Kit Médico existente ou compra 1 para Rank A/S!)
+  const topInjured = team.roster
+    .filter((h) => h.status === HUNTER_STATUS.INJURED)
+    .sort((a, b) => config.ranks[b.rank].power - config.ranks[a.rank].power)[0];
+  if (topInjured) {
+    if ((team.inventory.medkit || 0) > 0) {
+      queue(ACTION_TYPES.HEAL_HUNTER, { hunterId: topInjured.id });
+    } else if ((topInjured.rank === 'A' || topInjured.rank === 'S') && topInjured.injuryTimer >= 8) {
+      const medItem = config.consumables.find((c) => c.id === 'medkit');
+      if (medItem && projectedCredits - reserve >= medItem.cost) {
+        if (queue(ACTION_TYPES.BUY_CONSUMABLE, { itemId: 'medkit' }, medItem.cost)) {
+          queue(ACTION_TYPES.HEAL_HUNTER, { hunterId: topInjured.id });
+        }
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -390,10 +410,24 @@ export function decideBotActions({ state, botTeamId, config, world }) {
     if (shieldItem && spendable >= shieldItem.cost + 40) {
       queue(ACTION_TYPES.BUY_CONSUMABLE, { itemId: 'sector_shield' }, shieldItem.cost);
     }
+  } else if (team.treasureLocked && fwLevel === 1) {
+    const fw2 = config.upgrades.find((u) => u.id === 'firewall_2');
+    if (fw2 && spendable >= fw2.cost + 40) queue(ACTION_TYPES.BUY_UPGRADE, { upgradeId: 'firewall_2' }, fw2.cost);
+  } else if (!team.upgrades.includes('infirmary') && currentMiners >= 2 && (team.roster.some((h) => h.status === HUNTER_STATUS.INJURED) || spendable >= 320)) {
+    const inf = config.upgrades.find((u) => u.id === 'infirmary');
+    if (inf && spendable >= inf.cost + 40) queue(ACTION_TYPES.BUY_UPGRADE, { upgradeId: 'infirmary' }, inf.cost);
   } else if (team.treasureLocked && (team.inventory.auto_purge || 0) === 0) {
     const purgeItem = config.consumables.find((c) => c.id === 'auto_purge');
     if (purgeItem && spendable >= purgeItem.cost + 60) {
       queue(ACTION_TYPES.BUY_CONSUMABLE, { itemId: 'auto_purge' }, purgeItem.cost);
+    }
+  } else if ((team.inventory.breach_charge || 0) === 0 && currentMiners >= 2) {
+    const juicyBreachTarget = Object.values(state.sectors).some(
+      (s) => s.ownerTeamId && s.ownerTeamId !== botTeamId && (s.shieldSeconds > 0 || (s.hasMiner && (s.minerDisabledSeconds || 0) <= 0 && s.tier >= 4))
+    );
+    const breachItem = config.consumables.find((c) => c.id === 'breach_charge');
+    if (juicyBreachTarget && breachItem && spendable >= breachItem.cost + 70) {
+      queue(ACTION_TYPES.BUY_CONSUMABLE, { itemId: 'breach_charge' }, breachItem.cost);
     }
   }
 
@@ -439,12 +473,17 @@ export function decideBotActions({ state, botTeamId, config, world }) {
   const availAfter = availableIdle();
   const keepOneForPrep = team.treasureLocked && team.completedPreps.length < config.treasure.prepTasks.length;
 
-  // Fortificar o Tesouro com 2ª guarnição
+  // Fortificar o Tesouro com 2ª guarnição (ou substituir Rank C fraco por unidade mais forte livre!)
   if (ownsTreasure && availAfter.length > (keepOneForPrep ? 1 : 0)) {
     const tGuard = getTeamStationedHunters({ team, sectorId: state.treasureSectorId });
+    const strongestIdle = [...availAfter].sort((a, b) => config.ranks[b.rank].power - config.ranks[a.rank].power)[0];
     if (tGuard.length < config.match.maxSectorGarrison) {
-      const strong = [...availAfter].sort((a, b) => config.ranks[b.rank].power - config.ranks[a.rank].power)[0];
-      queue(ACTION_TYPES.REINFORCE_SECTOR, { sectorId: state.treasureSectorId, hunterId: strong.id }, 0, [strong.id]);
+      queue(ACTION_TYPES.REINFORCE_SECTOR, { sectorId: state.treasureSectorId, hunterId: strongestIdle.id }, 0, [strongestIdle.id]);
+    } else if (tGuard.length === config.match.maxSectorGarrison) {
+      const weakestGuard = [...tGuard].sort((a, b) => config.ranks[a.rank].power - config.ranks[b.rank].power)[0];
+      if (config.ranks[strongestIdle.rank].power >= config.ranks[weakestGuard.rank].power * 2) {
+        queue(ACTION_TYPES.RECALL_HUNTER, { hunterId: weakestGuard.id });
+      }
     }
   }
 
@@ -461,21 +500,35 @@ export function decideBotActions({ state, botTeamId, config, world }) {
     if (recallId) queue(ACTION_TYPES.RECALL_HUNTER, { hunterId: recallId });
   }
 
+  // Setores marcados por Contratos ativos da Rede recebem bônus tático na expansão!
+  const contractSectorBonus = new Set();
+  for (const r of state.requests) {
+    if (r.sectorId) contractSectorBonus.add(r.sectorId);
+    if (Array.isArray(r.sectorIds)) {
+      for (const sid of r.sectorIds) contractSectorBonus.add(sid);
+    }
+  }
+
   const idleForExpand = availableIdle();
-  if (idleForExpand.length > (keepOneForPrep ? 1 : 0) && owned.length < profile.maxSectors) {
+  const hasUnownedSuspect =
+    !team.treasureFound &&
+    [...clues.suspectIds].some((id) => state.sectors[id] && state.sectors[id].ownerTeamId !== botTeamId);
+  const canExpandNow = owned.length < profile.maxSectors || hasUnownedSuspect;
+
+  if (idleForExpand.length > (keepOneForPrep ? 1 : 0) && canExpandNow) {
     const scoreSector = (s) => {
       if (s.ownerTeamId === botTeamId) return -9999;
       let score = s.tier * 12;
-      // Abertura econômica: com 0 mineradores, prioriza setor acessível (N1/N2) para gerar caixa rápido
       if (currentMiners === 0 && !team.treasureFound) {
         score = s.tier === 2 ? 64 : s.tier === 1 ? 56 : s.tier === 3 ? 28 : 14;
       }
       if (!team.treasureFound) {
-        if (clues.suspectIds.has(s.id)) score += profile.treasurePriority;
+        if (clues.suspectIds.has(s.id)) score += profile.treasurePriority + 40;
         else if (!team.scannedSectors[s.id] && !clues.ruledOutIds.has(s.id)) score += 28 + s.neighbors.length * 5;
       } else if (s.id === state.treasureSectorId) {
         score += 300;
       }
+      if (contractSectorBonus.has(s.id)) score += 45;
       if (!s.ownerTeamId) score += 26;
       if (s.shieldSeconds > 0) score -= 500;
       return score;
@@ -483,9 +536,11 @@ export function decideBotActions({ state, botTeamId, config, world }) {
 
     const candidates = Object.values(state.sectors)
       .filter((s) => s.ownerTeamId !== botTeamId && s.shieldSeconds === 0)
+      .filter((s) => owned.length < profile.maxSectors || clues.suspectIds.has(s.id))
       .sort((a, b) => scoreSector(b) - scoreSector(a));
 
     const best = candidates[0];
+    const siegeCd = team.botMemory?.siegeCooldown ?? team.botMemory?.attackCooldown ?? 0;
     if (best) {
       if (!best.ownerTeamId) {
         const capRunning = myTasks.some((t) => t.type === TASK_TYPE.CAPTURE && t.sectorId === best.id);
@@ -498,7 +553,7 @@ export function decideBotActions({ state, botTeamId, config, world }) {
         }
       } else if (
         Math.random() * 100 < profile.aggressionChance &&
-        (team.botMemory?.attackCooldown ?? 0) === 0 &&
+        siegeCd === 0 &&
         projectedCredits >= config.territory.rivalInvasionCost
       ) {
         const garrison = getSectorGarrison({ state, sectorId: best.id, config });
@@ -520,7 +575,7 @@ export function decideBotActions({ state, botTeamId, config, world }) {
   // -------------------------------------------------------------------------
   if (
     actions.length < 3 &&
-    (team.botMemory?.attackCooldown ?? 0) === 0 &&
+    (team.botMemory?.hackCooldown ?? team.botMemory?.attackCooldown ?? 0) === 0 &&
     state.hackerOffers.length > 0 &&
     Math.random() * 100 < (profile.hackerBudgetChance ?? 45)
   ) {

@@ -5,6 +5,7 @@ import {
   sanitizeRoomForClient,
   broadcastLobbyState,
 } from '../../../../../lib/bounty/matchServer.js';
+import { checkRateLimit } from '../../../../../lib/bounty/security.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,6 +16,11 @@ export async function POST(request) {
     const auth = await authenticateRequest(request);
     if (!auth.ok) {
       return NextResponse.json({ ok: false, error: { code: 'UNAUTHORIZED', message: auth.error } }, { status: auth.status });
+    }
+
+    const rl = checkRateLimit({ userId: auth.user.id, bucket: 'ROOMS_MUTATE' });
+    if (!rl.ok) {
+      return NextResponse.json({ ok: false, error: rl.error }, { status: 429 });
     }
 
     const body = await request.json().catch(() => ({}));

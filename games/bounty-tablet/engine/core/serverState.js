@@ -87,6 +87,8 @@ export function createTeam({
     botMemory: isBot
       ? {
           decisionTick: decisionOffset,
+          siegeCooldown: graceSeconds,
+          hackCooldown: graceSeconds,
           attackCooldown: graceSeconds,
           promoteCooldown: 16 + decisionOffset * 4,
         }

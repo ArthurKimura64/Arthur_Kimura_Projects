@@ -57,7 +57,6 @@ async function removeExistingChannelByTopic(client, topic) {
 
 function requiresServerRoundGeneration(modal, value) {
   if (!modal) return false;
-  if (modal.mode === 'POPUPS' && value === '__FAKE__') return true;
   if (modal.mode === 'HEX') {
     const hit = modal.options?.find((o) => o.id === value)?.isIntruder;
     return Boolean(hit && (modal.round || 1) < (modal.totalRounds || 1));

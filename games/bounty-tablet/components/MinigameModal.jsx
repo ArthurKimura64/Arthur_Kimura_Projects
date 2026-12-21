@@ -4,16 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ACTION_TYPES } from '../engine/core/constants.js';
 import ui from './fieldDeck.module.css';
 
-// Normaliza posição de popups (left 4..72, top 22..64) para caber 100% dentro de qualquer viewport (320px a 4K)
-function getSafePopupStyle(popup) {
-  const normX = Math.max(0, Math.min(1, ((popup.left ?? 20) - 4) / 68));
-  const normY = Math.max(0, Math.min(1, ((popup.top ?? 30) - 22) / 42));
-  return {
-    left: `calc(8px + ${normX.toFixed(4)} * max(0px, 100vw - 236px))`,
-    top: `calc(152px + ${normY.toFixed(4)} * max(0px, 100dvh - 280px))`,
-  };
-}
-
 export default function MinigameModal({ modal, autoPurgeCount, sendAction }) {
   const [sliderPos, setSliderPos] = useState(10);
   const sliderPosRef = useRef(10);
@@ -25,7 +15,6 @@ export default function MinigameModal({ modal, autoPurgeCount, sendAction }) {
     sendAction(ACTION_TYPES.MODAL_ANSWER, { modalId: modal.id, value });
   };
 
-  // Foco automático no diálogo ao abrir para acessibilidade e teclado
   useEffect(() => {
     if (modal?.id) {
       dialogRef.current?.focus();
@@ -82,105 +71,18 @@ export default function MinigameModal({ modal, autoPurgeCount, sendAction }) {
   const lowTime = modal.remainingSeconds <= 3;
   const deltaText = modal.timeDelta >= 0 ? `+${modal.timeDelta}s` : `${modal.timeDelta}s`;
 
-  // MODO ESPECIAL: POPUPS (janelas flutuantes com posicionamento 100% seguro no mobile e desktop!)
-  if (modal.mode === 'POPUPS') {
-    return (
-      <div className="fixed inset-0 z-50 bg-[#050605]/55 overflow-hidden select-none">
-        <dialog
-          ref={dialogRef}
-          open
-          tabIndex={-1}
-          aria-modal="true"
-          aria-labelledby="minigame-popups-title"
-          aria-describedby="minigame-popups-subtitle"
-          className="m-0 p-0 bg-transparent border-0 w-full h-full max-w-none max-h-none relative focus:outline-none"
-        >
-          <header
-            className={`${ui.bracketBox} absolute z-20 top-2 sm:top-3 left-1/2 -translate-x-1/2 w-[min(95vw,680px)] px-3 sm:px-4 py-2 sm:py-2.5 border-[#de5246] bg-[#170c0c]/95 shadow-2xl space-y-1.5`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 font-mono">
-              <h2 id="minigame-popups-title" className="text-[11px] sm:text-xs font-black text-[#f0eadc]">
-                {modal.title} // <span className="text-[#eab042]">RESTAM {modal.popups.length}</span> //{' '}
-                <time className={`tabular-nums ${lowTime ? 'text-[#de5246] animate-pulse' : 'text-[#eab042]'}`}>
-                  {modal.remainingSeconds}s
-                </time>
-              </h2>
-              {modal.kind === 'HACKER_DEFENSE' && autoPurgeCount > 0 && (
-                <button
-                  type="button"
-                  disabled={modal.canAutoPurge === false}
-                  onClick={() => sendAction(ACTION_TYPES.USE_AUTO_PURGE)}
-                  className="min-h-[34px] px-2.5 py-1 bg-[#62c370] hover:bg-[#77d484] disabled:bg-[#2a1919] disabled:text-[#b88682] text-[#090b09] text-[10.5px] font-black cursor-pointer disabled:cursor-not-allowed touch-manipulation"
-                >
-                  {modal.canAutoPurge === false
-                    ? 'PURGE BLOQUEADO (S / EMP)'
-                    : `PURGE SELETIVO (${autoPurgeCount})`}
-                </button>
-              )}
-            </div>
-
-            <progress
-              value={modal.remainingSeconds}
-              max={Math.max(1, modal.totalSeconds)}
-              aria-label={`Tempo restante: ${modal.remainingSeconds} segundos`}
-              className="sr-only"
-            />
-            <div aria-hidden="true" className="w-full h-1.5 bg-[#291514]">
-              <div className={`h-full transition-all duration-300 ${lowTime ? 'bg-[#de5246]' : 'bg-[#eab042]'}`} style={{ width: `${pct}%` }} />
-            </div>
-
-            <p id="minigame-popups-subtitle" className="text-[10.5px] sm:text-[11px] font-mono text-[#e0bfbc] truncate">
-              {modal.subtitle}
-            </p>
-
-            {modal.lastError && (
-              <output className="block text-[11px] font-mono font-black text-center py-1 px-2 bg-[#de5246] text-[#090b09]">
-                {modal.lastError}
-              </output>
-            )}
-          </header>
-
-          {modal.popups.map((p) => (
-            <article
-              key={p.id}
-              style={getSafePopupStyle(p)}
-              className="absolute z-10 w-[min(220px,82vw)] sm:w-56 bg-[#0d0f0d] border-2 border-[#de5246] shadow-2xl"
-            >
-              <header className="bg-[#291110] px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-[#de5246]">
-                <h3 className="text-[11px] font-mono font-bold text-[#f0eadc] truncate">{p.title}</h3>
-                <button
-                  type="button"
-                  aria-label={`Fechar janela ${p.title}`}
-                  onClick={() => answer(p.id)}
-                  className="min-w-[38px] min-h-[38px] shrink-0 bg-[#101610] border border-[#62c370] hover:bg-[#62c370] text-[#62c370] hover:text-[#090b09] font-mono text-sm font-black cursor-pointer touch-manipulation"
-                >
-                  X
-                </button>
-              </header>
-              <div className="p-2.5 text-center">
-                <button
-                  type="button"
-                  onClick={() => answer('__FAKE__')}
-                  className="w-full min-h-[40px] py-1.5 bg-[#de5246] hover:bg-[#eb6357] text-[#090b09] font-mono text-xs font-black cursor-pointer touch-manipulation"
-                >
-                  FECHAR AGORA!
-                </button>
-              </div>
-            </article>
-          ))}
-        </dialog>
-      </div>
-    );
-  }
-
   const isHack = modal.kind === 'HACKER_DEFENSE';
-  const seqCols = modal.nodes?.length > 6 ? 'grid-cols-4' : 'grid-cols-3';
+  const seqCols = modal.nodes?.length > 6 ? 'grid-cols-3 sm:grid-cols-3' : 'grid-cols-3';
   const hexCols = modal.options?.length >= 8 ? 'grid-cols-2 sm:grid-cols-4' : modal.options?.length === 6 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2';
   const codeCols = modal.grid?.length >= 12 ? 'grid-cols-3 sm:grid-cols-4' : modal.grid?.length === 4 ? 'grid-cols-2' : 'grid-cols-3';
   const cipherCols = modal.chips?.length >= 5 ? 'grid-cols-3' : 'grid-cols-2';
   const currentSum =
     modal.mode === 'CIPHER_MATH'
       ? modal.chips.filter((c) => modal.selectedIds.includes(c.id)).reduce((a, b) => a + b.value, 0)
+      : 0;
+  const currentBitDecimal =
+    modal.mode === 'BIT_MASK' && modal.op === 'DEC'
+      ? modal.userBits.reduce((sum, bit, i) => sum + (bit ? modal.weights[i] : 0), 0)
       : 0;
 
   return (
@@ -240,6 +142,7 @@ export default function MinigameModal({ modal, autoPurgeCount, sendAction }) {
         )}
 
         <div className={`${ui.scrollThin} relative flex-1 min-h-0 overflow-y-auto`}>
+          {/* 1. SEQUENCE */}
           {modal.mode === 'SEQUENCE' && (
             <div className="space-y-2.5">
               <p className="text-xs font-mono text-[#c5c0b4]">
@@ -268,6 +171,7 @@ export default function MinigameModal({ modal, autoPurgeCount, sendAction }) {
             </div>
           )}
 
+          {/* 2. CHAIN */}
           {modal.mode === 'CHAIN' && (
             <div className="space-y-3">
               <p className="text-xs font-mono text-[#c5c0b4]">INJEÇÃO DE COMANDOS // TOQUE NA ORDEM EXATA:</p>
@@ -303,6 +207,7 @@ export default function MinigameModal({ modal, autoPurgeCount, sendAction }) {
             </div>
           )}
 
+          {/* 3. HEX */}
           {modal.mode === 'HEX' && (
             <div className="space-y-2.5">
               <div className="flex justify-between text-xs font-mono text-[#c5c0b4]">
@@ -324,6 +229,7 @@ export default function MinigameModal({ modal, autoPurgeCount, sendAction }) {
             </div>
           )}
 
+          {/* 4. CODEMATCH */}
           {modal.mode === 'CODEMATCH' && (
             <div className="space-y-2.5">
               <div className="flex justify-between items-center text-xs font-mono text-[#c5c0b4]">
@@ -345,6 +251,7 @@ export default function MinigameModal({ modal, autoPurgeCount, sendAction }) {
             </div>
           )}
 
+          {/* 5. SLIDER_SYNC */}
           {modal.mode === 'SLIDER_SYNC' && (
             <div className="space-y-3">
               <div className="flex justify-between text-xs font-mono text-[#c5c0b4]">
@@ -381,6 +288,7 @@ export default function MinigameModal({ modal, autoPurgeCount, sendAction }) {
             </div>
           )}
 
+          {/* 6. WIRE_CUT */}
           {modal.mode === 'WIRE_CUT' && (
             <div className="space-y-2">
               <p className="text-xs font-mono font-bold text-[#eab042] bg-[#1e180b] border border-[#5e471a] px-2.5 py-2">
@@ -418,6 +326,7 @@ export default function MinigameModal({ modal, autoPurgeCount, sendAction }) {
             </div>
           )}
 
+          {/* 7. CIPHER_MATH */}
           {modal.mode === 'CIPHER_MATH' && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between text-xs font-mono bg-[#0b0d0b] border border-[#2a3129] px-3 py-2">
@@ -448,6 +357,7 @@ export default function MinigameModal({ modal, autoPurgeCount, sendAction }) {
             </div>
           )}
 
+          {/* 8. PATTERN_GRID */}
           {modal.mode === 'PATTERN_GRID' && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-xs font-mono text-[#c5c0b4]">
@@ -492,6 +402,161 @@ export default function MinigameModal({ modal, autoPurgeCount, sendAction }) {
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {/* 9. HEX_BREACH (WTTG2 NodeHexer: Matriz Hex Linha <-> Coluna) */}
+          {modal.mode === 'HEX_BREACH' && (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono bg-[#0b0d0b] border border-[#2a3129] px-3 py-2">
+                <span className="text-[#c5c0b4]">
+                  NODE_HEXER // <strong className="text-[#53b0be]">{modal.axis === 'ROW' ? `LINHA ${modal.activeLine + 1}` : `COLUNA ${modal.activeLine + 1}`}</strong>
+                </span>
+                <ol aria-label="Sequência alvo de bytes" className="flex items-center gap-1.5">
+                  {modal.targetSequence.map((code, i) => (
+                    <li
+                      key={`${code}_${i}`}
+                      aria-current={i === modal.stepIndex ? 'step' : undefined}
+                      className={`px-2 py-0.5 text-xs font-black border ${
+                        i < modal.stepIndex
+                          ? 'bg-[#122215] border-[#62c370] text-[#62c370]'
+                          : i === modal.stepIndex
+                          ? 'bg-[#2e230b] border-[#eab042] text-[#f5c45e]'
+                          : 'bg-[#101310] border-[#252b24] text-[#788274]'
+                      }`}
+                    >
+                      {code}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <div className={`grid gap-2 mx-auto ${modal.gridSize === 4 ? 'grid-cols-4 max-w-[320px]' : 'grid-cols-3 max-w-[260px]'}`}>
+                {modal.cells.map((cell) => {
+                  const used = modal.usedCellIds.includes(cell.id);
+                  const active = !used && (modal.axis === 'ROW' ? cell.row === modal.activeLine : cell.col === modal.activeLine);
+                  return (
+                    <button
+                      key={cell.id}
+                      type="button"
+                      disabled={!active}
+                      onClick={() => answer(cell.id)}
+                      className={`min-h-[52px] py-2.5 border font-mono text-sm font-black transition touch-manipulation ${
+                        used
+                          ? 'bg-[#122215] border-[#62c370] text-[#62c370] cursor-default'
+                          : active
+                          ? 'bg-[#162226] hover:bg-[#eab042] hover:text-[#090b09] active:bg-[#eab042] active:text-[#090b09] border-[#53b0be] text-[#f0eadc] cursor-pointer'
+                          : 'bg-[#090b09] border-[#1c211c] text-[#535c50] opacity-55 cursor-not-allowed'
+                      }`}
+                    >
+                      {used ? '✓' : cell.code}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 10. BIT_MASK (WTTG Kernel: Registrador Binário DEC->BIN ou XOR bit-a-bit) */}
+          {modal.mode === 'BIT_MASK' && (
+            <div className="space-y-3">
+              {modal.op === 'DEC' ? (
+                <div className="flex items-center justify-between text-xs font-mono bg-[#0b0d0b] border border-[#2a3129] px-3 py-2">
+                  <span>KERNEL_BIN // ALVO: <strong className="text-lg text-[#eab042] tabular-nums">{modal.targetDecimal}</strong></span>
+                  <span>ATUAL: <strong className={`text-lg tabular-nums ${currentBitDecimal === modal.targetDecimal ? 'text-[#62c370]' : 'text-[#53b0be]'}`}>{currentBitDecimal}</strong></span>
+                </div>
+              ) : (
+                <div className="space-y-1.5 bg-[#0b0d0b] border border-[#2a3129] p-2.5 font-mono text-xs">
+                  <p className="text-[10.5px] text-[#eab042] font-bold">
+                    KERNEL_XOR (⊕) // MARQUE 1 ONDE OS BITS SÃO DIFERENTES, 0 SE IGUAIS:
+                  </p>
+                  <div className="grid gap-1.5 text-center" style={{ gridTemplateColumns: `54px repeat(${modal.bits}, minmax(0, 1fr))` }}>
+                    <span className="text-left text-[10px] text-[#959f90] self-center">PKT A</span>
+                    {modal.regA.map((b, i) => (
+                      <span key={`a_${i}`} className="py-1 bg-[#141914] border border-[#2a3129] font-black text-[#ece6d8]">{b}</span>
+                    ))}
+                    <span className="text-left text-[10px] text-[#53b0be] self-center">KEY B</span>
+                    {modal.regB.map((b, i) => (
+                      <span key={`b_${i}`} className="py-1 bg-[#101c20] border border-[#29434a] font-black text-[#53b0be]">{b}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${modal.bits}, minmax(0, 1fr))` }}>
+                {modal.userBits.map((bit, i) => (
+                  <button
+                    key={`bit_${i}`}
+                    type="button"
+                    aria-pressed={bit === 1}
+                    aria-label={modal.op === 'DEC' ? `Bit ${modal.weights[i]}, valor ${bit}` : `Bit posição ${i + 1}, valor ${bit}`}
+                    onClick={() => answer(i)}
+                    className={`min-h-[58px] py-2 border font-mono flex flex-col items-center justify-center gap-0.5 cursor-pointer touch-manipulation ${
+                      bit === 1
+                        ? 'bg-[#62c370] border-[#77d484] text-[#090b09]'
+                        : 'bg-[#0b0d0b] hover:border-[#eab042] border-[#313830] text-[#c5c0b4]'
+                    }`}
+                  >
+                    <span className="text-lg font-black leading-none">{bit}</span>
+                    <span className={`text-[9.5px] font-bold ${bit === 1 ? 'text-[#0d2410]' : 'text-[#8b9687]'}`}>
+                      {modal.op === 'DEC' ? modal.weights[i] : `B${i + 1}`}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => answer('__SUBMIT__')}
+                className={`${ui.cutBtn} w-full min-h-[48px] py-2.5 bg-[#eab042] hover:bg-[#f5c45e] text-[#090b09] font-mono text-xs font-black uppercase tracking-wider cursor-pointer`}
+              >
+                INJETAR REGISTRADOR BINÁRIO →
+              </button>
+            </div>
+          )}
+
+          {/* 11. DOS_BLOCKER (WTTG DosBlocker: Filtro de Pacotes IP / Porta / Protocolo) */}
+          {modal.mode === 'DOS_BLOCKER' && (
+            <div className="space-y-2">
+              <p className="text-xs font-mono font-bold text-[#eab042] bg-[#1e180b] border border-[#5e471a] px-2.5 py-2">
+                DOS_BLOCKER // {modal.ruleText}
+              </p>
+              <ul className="space-y-1.5">
+                {modal.packets.map((pkt) => (
+                  <li key={pkt.id}>
+                    <button
+                      type="button"
+                      disabled={pkt.blocked}
+                      onClick={() => answer(pkt.id)}
+                      className={`w-full min-h-[44px] px-2.5 sm:px-3 py-2 border font-mono text-xs flex items-center justify-between gap-2 cursor-pointer touch-manipulation ${
+                        pkt.blocked
+                          ? 'bg-[#111e14] border-[#43824d] text-[#7cd489] cursor-default'
+                          : 'bg-[#0c0f0c] hover:bg-[#191e19] active:bg-[#191e19] border-[#313830] text-[#ece6d8]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`px-1.5 py-0.5 text-[10px] font-black shrink-0 ${
+                            pkt.proto === 'UDP'
+                              ? 'bg-[#2a1a0d] text-[#f0a56b]'
+                              : pkt.proto === 'TCP'
+                              ? 'bg-[#102226] text-[#53b0be]'
+                              : 'bg-[#192019] text-[#8be097]'
+                          }`}
+                        >
+                          {pkt.proto}
+                        </span>
+                        <span className="font-bold truncate tabular-nums">
+                          {pkt.ip}<strong className="text-[#eab042]">:{pkt.port}</strong>
+                        </span>
+                      </span>
+                      <span className={`text-[10px] font-black shrink-0 ${pkt.blocked ? 'text-[#62c370]' : 'text-[#f2958d]'}`}>
+                        {pkt.blocked ? 'BLOQUEADO ✓' : 'BLOQUEAR'}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </div>

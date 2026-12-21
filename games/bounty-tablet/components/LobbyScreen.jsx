@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import world from '../data/worldData.json';
 import {
@@ -16,7 +16,7 @@ const TUTORIAL_HIGHLIGHTS = [
   '2. Triangulação de Pistas (∅ Vazio / ▲ Sinal / ★ Tesouro)',
   '3. Rede Compartilhada, Contratos, Caçadores (C→S) e Hackers',
   '4. Arsenal PvP (Escudo 20s, Carga de Brecha, Purge e Doutrinas)',
-  '5. Invasões em 2 Eixos (9 minigames) e Extração do Tesouro',
+  '5. Invasões em 2 Eixos (11 minigames) e Extração do Tesouro',
 ];
 
 export default function LobbyScreen({
@@ -44,13 +44,20 @@ export default function LobbyScreen({
     resumeActiveSession,
   } = lobby;
 
-  // Divisão clara do Lobby em 2 modos: 'singleplayer' | 'multiplayer'
-  const [lobbyMode, setLobbyMode] = useState('singleplayer');
+  // Navegação limpa em 3 visões separadas: 'hub' (menu limpo) | 'singleplayer' | 'multiplayer'
+  const [hubView, setHubView] = useState('hub');
   const [soloRivals, setSoloRivals] = useState(3);
   const [newMaxPlayers, setNewMaxPlayers] = useState(4);
   const [newFillBots, setNewFillBots] = useState(true);
   const [joinCode, setJoinCode] = useState('');
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const handleCopyCode = async (code) => {
     try {
@@ -58,7 +65,8 @@ export default function LobbyScreen({
         await navigator.clipboard.writeText(code);
       }
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
     }
@@ -71,15 +79,8 @@ export default function LobbyScreen({
     await joinRoom(clean);
   };
 
-  const handleModeKeyDown = (e) => {
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setLobbyMode((cur) => (cur === 'singleplayer' ? 'multiplayer' : 'singleplayer'));
-    }
-  };
-
   // =========================================================================
-  // TELA B: SALA DE ESPERA ONLINE (LOBBY MULTIPLAYER)
+  // TELA C: SALA DE ESPERA ONLINE (LOBBY MULTIPLAYER)
   // =========================================================================
   if (session?.room?.status === 'LOBBY') {
     const { room, players, myPlayer } = session;
@@ -298,31 +299,44 @@ export default function LobbyScreen({
   }
 
   // =========================================================================
-  // TELA A: BOOT HUB DIVIDIDO EM 2 MODOS (SINGLEPLAYER vs MULTIPLAYER)
+  // CABEÇALHO COMPARTILHADO DO HUB & SUB-TELAS
   // =========================================================================
+  const headerTitle =
+    hubView === 'singleplayer'
+      ? 'MERC-OS // SINGLEPLAYER'
+      : hubView === 'multiplayer'
+      ? 'MERC-OS // MULTIPLAYER'
+      : 'MERC-OS // FIELD DECK';
+
   return (
     <section
       aria-labelledby="hub-main-title"
       className={`${ui.chassis} w-full flex-1 flex flex-col min-h-[100dvh] sm:min-h-[calc(100dvh-0.75rem)] lg:min-h-[calc(100dvh-1rem)] overflow-hidden font-sans`}
     >
-      {/* Barra Superior de Identidade do Operador */}
       <header className={`${ui.safeTop} bg-[#0c0e0c] border-b border-[#272d26] px-3 sm:px-4 pb-2.5 flex flex-wrap items-center justify-between gap-2.5 font-mono shrink-0`}>
         <div className="flex items-center gap-2.5 min-w-0">
-          <span aria-hidden="true" className={`${ui.ledPulse} w-2.5 h-2.5 inline-block bg-[#62c370] shrink-0`} />
-          <h1 id="hub-main-title" className="text-[#eab042] text-sm font-black tracking-[0.14em] truncate">
-            MERC-OS // FIELD DECK
+          {hubView !== 'hub' ? (
+            <button
+              type="button"
+              onClick={() => setHubView('hub')}
+              className="min-h-[36px] px-2.5 py-1 border border-[#3a4238] bg-[#121612] hover:border-[#eab042] text-[#eab042] text-[11px] font-black cursor-pointer touch-manipulation shrink-0"
+            >
+              ← MENU
+            </button>
+          ) : (
+            <span aria-hidden="true" className={`${ui.ledPulse} w-2.5 h-2.5 inline-block bg-[#62c370] shrink-0`} />
+          )}
+          <h1 id="hub-main-title" className="text-[#eab042] text-xs sm:text-sm font-black tracking-[0.14em] truncate">
+            {headerTitle}
           </h1>
-          <span className="hidden md:inline text-[10px] text-[#959f90]">
-            BOUNTY TABLET • ESTRATÉGIA TÁTICA
-          </span>
         </div>
 
         <nav aria-label="Conta do operador" className="flex flex-wrap items-center gap-2 text-xs">
           {authLoading ? (
-            <span role="status" className="text-[#9ca698] text-[11px]">VERIFICANDO CONTA...</span>
+            <span role="status" className="text-[#9ca698] text-[11px]">VERIFICANDO...</span>
           ) : user ? (
             <>
-              <span className="min-h-[36px] px-2.5 py-1 bg-[#121612] border border-[#2c332b] flex items-center gap-2 max-w-[180px] sm:max-w-none">
+              <span className="min-h-[36px] px-2.5 py-1 bg-[#121612] border border-[#2c332b] flex items-center gap-2 max-w-[160px] sm:max-w-none">
                 <span aria-hidden="true" className="w-2.5 h-2.5 inline-block shrink-0" style={{ backgroundColor: profile?.avatar_color || '#62c370' }} />
                 <strong className="text-[#f0eadc] truncate">{profile?.nickname || user.email}</strong>
               </span>
@@ -341,23 +355,20 @@ export default function LobbyScreen({
               </button>
             </>
           ) : (
-            <>
-              <span className="hidden sm:inline text-[11px] text-[#9ca698]">MODO VISITANTE</span>
-              <Link
-                href="/jogos/login"
-                className={`${ui.cutBtn} min-h-[38px] inline-flex items-center px-3.5 py-1.5 bg-[#eab042] hover:bg-[#f5c45e] text-[#090b09] text-[11px] font-black uppercase`}
-              >
-                ENTRAR / CADASTRAR
-              </Link>
-            </>
+            <Link
+              href="/jogos/login"
+              className={`${ui.cutBtn} min-h-[38px] inline-flex items-center px-3.5 py-1.5 bg-[#eab042] hover:bg-[#f5c45e] text-[#090b09] text-[11px] font-black uppercase`}
+            >
+              ENTRAR / CADASTRAR
+            </Link>
           )}
         </nav>
       </header>
 
-      {/* Corpo Principal do Hub */}
-      <div className={`${ui.scrollThin} ${ui.safeBottom} flex-1 p-3 sm:p-4 md:p-6 overflow-y-auto flex flex-col items-center lg:justify-center`}>
-        <div className="w-full max-w-5xl space-y-4 sm:space-y-5">
-          {/* Banner de Reconexão (sempre visível em destaque se o jogador já tem sala ativa!) */}
+      {/* CORPO PRINCIPAL */}
+      <div className={`${ui.scrollThin} ${ui.safeBottom} flex-1 p-4 sm:p-6 overflow-y-auto flex flex-col items-center justify-center`}>
+        <div className="w-full max-w-4xl space-y-5">
+          {/* Banner de Reconexão (sempre no topo quando há sala ativa) */}
           {activeSession?.room && (
             <aside
               aria-label="Reconectar à partida ativa"
@@ -388,83 +399,88 @@ export default function LobbyScreen({
             </aside>
           )}
 
-          {/* SELETOR DE 2 MODOS: SINGLEPLAYER vs MULTIPLAYER */}
-          <div
-            role="tablist"
-            aria-label="Escolher modo de jogo"
-            className="grid grid-cols-2 gap-2 sm:gap-3 font-mono"
-          >
-            <button
-              id="lobby-tab-singleplayer"
-              type="button"
-              role="tab"
-              aria-selected={lobbyMode === 'singleplayer'}
-              aria-controls="lobby-panel-singleplayer"
-              tabIndex={lobbyMode === 'singleplayer' ? 0 : -1}
-              onKeyDown={handleModeKeyDown}
-              onClick={() => setLobbyMode('singleplayer')}
-              className={`${ui.cutCard} min-h-[60px] p-3 sm:p-4 border text-left transition cursor-pointer touch-manipulation ${
-                lobbyMode === 'singleplayer'
-                  ? 'bg-[#122216] border-[#62c370] shadow-[inset_0_-3px_0_#62c370]'
-                  : 'bg-[#101310] border-[#272d26] hover:border-[#495247]'
-              }`}
-            >
-              <span className={`block text-[10px] font-black tracking-[0.14em] ${lobbyMode === 'singleplayer' ? 'text-[#62c370]' : 'text-[#959f90]'}`}>
-                MODO 01 // OFFLINE
-              </span>
-              <strong className="block text-sm sm:text-base font-black text-[#f0eadc] mt-0.5">
-                SINGLEPLAYER
-              </strong>
-              <span className="hidden sm:block text-[11px] text-[#aeb6aa] mt-0.5">
-                Tutorial interativo guiado + Partida solo contra bots
-              </span>
-            </button>
-
-            <button
-              id="lobby-tab-multiplayer"
-              type="button"
-              role="tab"
-              aria-selected={lobbyMode === 'multiplayer'}
-              aria-controls="lobby-panel-multiplayer"
-              tabIndex={lobbyMode === 'multiplayer' ? 0 : -1}
-              onKeyDown={handleModeKeyDown}
-              onClick={() => setLobbyMode('multiplayer')}
-              className={`${ui.cutCard} min-h-[60px] p-3 sm:p-4 border text-left transition cursor-pointer touch-manipulation ${
-                lobbyMode === 'multiplayer'
-                  ? 'bg-[#211b0d] border-[#eab042] shadow-[inset_0_-3px_0_#eab042]'
-                  : 'bg-[#101310] border-[#272d26] hover:border-[#495247]'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className={`text-[10px] font-black tracking-[0.14em] ${lobbyMode === 'multiplayer' ? 'text-[#eab042]' : 'text-[#959f90]'}`}>
-                  MODO 02 // ONLINE
-                </span>
-                {openRooms.length > 0 && (
-                  <span className="px-1.5 py-0.5 bg-[#eab042] text-[#090b09] text-[9.5px] font-black">
-                    {openRooms.length} SALA{openRooms.length > 1 ? 'S' : ''}
-                  </span>
-                )}
+          {/* =============================================================== */}
+          {/* VISÃO 1: HUB PRINCIPAL LIMPO (APENAS 2 PARTES SEPARADAS)        */}
+          {/* =============================================================== */}
+          {hubView === 'hub' && (
+            <div className="space-y-6">
+              <div className="text-center space-y-1.5">
+                <p className="text-[10.5px] font-mono uppercase tracking-[0.22em] text-[#959f90]">
+                  SELECIONE O MODO DE OPERAÇÃO
+                </p>
+                <p className="text-xs sm:text-sm text-[#b4bdb0] max-w-xl mx-auto">
+                  Localize, trave e extraia o Tesouro Maior antes das guildas rivais.
+                </p>
               </div>
-              <strong className="block text-sm sm:text-base font-black text-[#f0eadc] mt-0.5">
-                MULTIPLAYER
-              </strong>
-              <span className="hidden sm:block text-[11px] text-[#aeb6aa] mt-0.5">
-                Salas com código de 6 letras, PvP puro ou misto com bots
-              </span>
-            </button>
-          </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+                {/* PARTE 1: SINGLEPLAYER */}
+                <article
+                  aria-labelledby="hub-card-sp"
+                  className={`${ui.bracketBox} p-5 sm:p-6 flex flex-col justify-between gap-6 hover:border-[#62c370]/70 transition`}
+                >
+                  <div className="space-y-2.5">
+                    <span className="inline-block px-2 py-0.5 bg-[#132416] border border-[#62c370]/60 text-[#62c370] font-mono text-[10px] font-black tracking-[0.14em]">
+                      01 // OFFLINE
+                    </span>
+                    <h2 id="hub-card-sp" className="text-xl sm:text-2xl font-mono font-black text-[#f0eadc]">
+                      SINGLEPLAYER
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#aeb6aa] leading-relaxed">
+                      Aprenda tudo no Tutorial Interativo guiado ou enfrente de 1 a 3 guildas de bots com pausa liberada e sem precisar de login.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setHubView('singleplayer')}
+                    className={`${ui.cutBtn} w-full min-h-[48px] py-3 bg-[#62c370] hover:bg-[#77d484] text-[#090b09] font-mono text-xs font-black uppercase tracking-wider cursor-pointer`}
+                  >
+                    ABRIR SINGLEPLAYER →
+                  </button>
+                </article>
+
+                {/* PARTE 2: MULTIPLAYER */}
+                <article
+                  aria-labelledby="hub-card-mp"
+                  className={`${ui.bracketBox} p-5 sm:p-6 flex flex-col justify-between gap-6 hover:border-[#eab042]/70 transition`}
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-block px-2 py-0.5 bg-[#241d0c] border border-[#eab042]/60 text-[#eab042] font-mono text-[10px] font-black tracking-[0.14em]">
+                        02 // ONLINE
+                      </span>
+                      {openRooms.length > 0 && (
+                        <span className="px-2 py-0.5 bg-[#eab042] text-[#090b09] font-mono text-[10px] font-black">
+                          {openRooms.length} SALA{openRooms.length > 1 ? 'S' : ''} ABERTA{openRooms.length > 1 ? 'S' : ''}
+                        </span>
+                      )}
+                    </div>
+                    <h2 id="hub-card-mp" className="text-xl sm:text-2xl font-mono font-black text-[#f0eadc]">
+                      MULTIPLAYER
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#aeb6aa] leading-relaxed">
+                      Crie uma sala com código de 6 letras ou entre em partidas PvP puras e mistas com Fog of War autoritativo em tempo real.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setHubView('multiplayer')}
+                    className={`${ui.cutBtn} w-full min-h-[48px] py-3 bg-[#eab042] hover:bg-[#f5c45e] text-[#090b09] font-mono text-xs font-black uppercase tracking-wider cursor-pointer`}
+                  >
+                    ABRIR MULTIPLAYER →
+                  </button>
+                </article>
+              </div>
+            </div>
+          )}
 
           {/* =============================================================== */}
-          {/* PAINEL 1: SINGLEPLAYER (TUTORIAL INTERATIVO + PARTIDA SOLO)     */}
+          {/* VISÃO 2: SUB-TELA SINGLEPLAYER (TUTORIAL + SOLO VS BOTS)        */}
           {/* =============================================================== */}
-          {lobbyMode === 'singleplayer' && (
-            <div
-              id="lobby-panel-singleplayer"
-              role="tabpanel"
-              aria-labelledby="lobby-tab-singleplayer"
-              className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-4"
-            >
-              {/* CARTÃO A: TUTORIAL INTERATIVO PARA INICIANTES */}
+          {hubView === 'singleplayer' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <article
                 aria-labelledby="sp-tutorial-title"
                 className={`${ui.bracketBox} p-4 sm:p-5 flex flex-col justify-between gap-5 border-[#62c370]/60 bg-[#0d150f]`}
@@ -473,7 +489,7 @@ export default function LobbyScreen({
                   <header className="border-b border-[#253328] pb-2.5 flex items-start justify-between gap-2">
                     <div>
                       <span className="text-[10px] font-mono text-[#62c370] font-black tracking-[0.14em]">
-                        TREINAMENTO DE CAMPO // 10 LIÇÕES
+                        TREINAMENTO // 10 LIÇÕES
                       </span>
                       <h2 id="sp-tutorial-title" className="text-lg font-mono font-black text-[#f0eadc] mt-0.5">
                         TUTORIAL INTERATIVO
@@ -485,7 +501,7 @@ export default function LobbyScreen({
                   </header>
 
                   <p className="text-xs text-[#c5c0b4] leading-relaxed">
-                    Aprenda jogando uma partida real contra 1 rival em mapa compacto (12 setores). O instrutor do MERC-OS acompanha suas ações ao vivo e ensina tudo passo a passo:
+                    Aprenda jogando uma partida real contra 1 rival (12 setores). O instrutor acompanha suas ações ao vivo:
                   </p>
 
                   <ol className="space-y-1.5 font-mono text-[11px] text-[#b4bdb0] bg-[#0a0f0b] border border-[#223025] p-3">
@@ -507,7 +523,6 @@ export default function LobbyScreen({
                 </button>
               </article>
 
-              {/* CARTÃO B: PARTIDA SOLO LIVRE CONTRA BOTS */}
               <article
                 aria-labelledby="sp-free-title"
                 className={`${ui.bracketBox} p-4 sm:p-5 flex flex-col justify-between gap-5`}
@@ -523,12 +538,12 @@ export default function LobbyScreen({
                   </header>
 
                   <p className="text-xs text-[#aeb6aa] leading-relaxed">
-                    Jogue livremente contra 1 a 3 guildas controladas por IA sob exatamente as mesmas regras do multiplayer, com pausa liberada e sem precisar de login.
+                    Jogue livremente contra 1 a 3 guildas de IA sob exatamente as mesmas regras do multiplayer, com pausa liberada.
                   </p>
 
                   <fieldset className="space-y-2 font-mono border-0 p-0 m-0 pt-1">
                     <legend className="text-[10px] text-[#9ca698] uppercase font-bold mb-1.5">
-                      Escolha a escala do mapa e rivais
+                      Escala do mapa e rivais
                     </legend>
                     <div className="grid grid-cols-3 gap-1.5">
                       {[
@@ -569,16 +584,10 @@ export default function LobbyScreen({
           )}
 
           {/* =============================================================== */}
-          {/* PAINEL 2: MULTIPLAYER (CRIAR SALA + ENTRAR POR CÓDIGO / ABERTAS) */}
+          {/* VISÃO 3: SUB-TELA MULTIPLAYER (CRIAR SALA + ENTRAR EM SALA)     */}
           {/* =============================================================== */}
-          {lobbyMode === 'multiplayer' && (
-            <div
-              id="lobby-panel-multiplayer"
-              role="tabpanel"
-              aria-labelledby="lobby-tab-multiplayer"
-              className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-4"
-            >
-              {/* CARTÃO A: CRIAR SALA ONLINE */}
+          {hubView === 'multiplayer' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <article
                 aria-labelledby="mp-create-title"
                 className={`${ui.bracketBox} p-4 sm:p-5 flex flex-col justify-between gap-5`}
@@ -659,7 +668,6 @@ export default function LobbyScreen({
                 )}
               </article>
 
-              {/* CARTÃO B: ENTRAR POR CÓDIGO + SALAS ABERTAS */}
               <article
                 aria-labelledby="mp-join-title"
                 className={`${ui.bracketBox} p-4 sm:p-5 flex flex-col justify-between gap-4`}

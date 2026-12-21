@@ -36,35 +36,6 @@ export function getSquadPower(hunters, config) {
   return hunters.reduce((sum, h) => sum + (config.ranks[h.rank]?.power || 1), 0);
 }
 
-export function getSectorStationedHunters(hunters, sectorId) {
-  return hunters.filter((h) => h.status === 'STATIONED' && h.sectorId === sectorId);
-}
-
-export function getHighestRankLabel(hunters, config) {
-  if (!hunters.length) return '-';
-  return [...hunters].sort((a, b) => (config.ranks[b.rank]?.power || 0) - (config.ranks[a.rank]?.power || 0))[0].rank;
-}
-
-export function getSectorOwnerPower({ ownerId, sectorId, playerHunters, rivals, config }) {
-  if (!ownerId) return { power: 0, rankLabel: '-', count: 0 };
-  const roster = ownerId === 'player' ? playerHunters : rivals.find((r) => r.id === ownerId)?.roster || [];
-  const stationed = getSectorStationedHunters(roster, sectorId);
-  return {
-    power: getSquadPower(stationed, config),
-    rankLabel: getHighestRankLabel(stationed, config),
-    count: stationed.length,
-  };
-}
-
-export function getCombatProfileByRatio({ yourPower, enemyPower, bonusSeconds = 0 }) {
-  const ratio = yourPower / Math.max(1, enemyPower);
-  if (ratio >= 4)    return { label: 'Dominante',    difficulty: 1, extraSeconds: 1 + bonusSeconds, timeRange: `${8 + bonusSeconds}-${9 + bonusSeconds}s`,  botWinChance: 0.92 };
-  if (ratio >= 2)    return { label: 'Favorável',    difficulty: 2, extraSeconds: 1 + bonusSeconds, timeRange: `${9 + bonusSeconds}-${10 + bonusSeconds}s`, botWinChance: 0.75 };
-  if (ratio >= 1.25) return { label: 'Vantagem',     difficulty: 2, extraSeconds: bonusSeconds,     timeRange: `${8 + bonusSeconds}-${9 + bonusSeconds}s`,  botWinChance: 0.60 };
-  if (ratio >= 0.8)  return { label: 'Equilibrado',  difficulty: 3, extraSeconds: bonusSeconds,     timeRange: `${8 + bonusSeconds}-${9 + bonusSeconds}s`,  botWinChance: 0.45 };
-  if (ratio >= 0.5)  return { label: 'Desfavorável', difficulty: 4, extraSeconds: bonusSeconds,     timeRange: `${8 + bonusSeconds}-${11 + bonusSeconds}s`, botWinChance: 0.22 };
-  return                    { label: 'Extremo',      difficulty: 5, extraSeconds: bonusSeconds,     timeRange: `${9 + bonusSeconds}-${12 + bonusSeconds}s`, botWinChance: 0.08 };
-}
 
 export function autoSelectHunters({ sector, idleHunters, enemyPower, config, myTeamId = 'player' }) {
   if (!sector || !idleHunters.length) return [];

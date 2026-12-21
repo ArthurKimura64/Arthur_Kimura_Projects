@@ -24,6 +24,13 @@ export default function TutorialOverlay({
   const [stepIndex, setStepIndex] = useState(0);
   const [completedIds, setCompletedIds] = useState([]);
   const [collapsed, setCollapsed] = useState(false);
+
+  // Recolhe automaticamente após montar em telas < 1024px (evita hydration mismatch no SSR!)
+  useEffect(() => {
+    if (window.innerWidth < 1024) {
+      setCollapsed(true);
+    }
+  }, []);
   const [guideOpen, setGuideOpen] = useState(false);
 
   const step = TUTORIAL_STEPS[stepIndex] || TUTORIAL_STEPS[0];
@@ -67,33 +74,51 @@ export default function TutorialOverlay({
 
   const goPrev = () => setStepIndex((idx) => Math.max(0, idx - 1));
 
-  // Versão recolhida (pílula discreta no topo)
+  // Versão compacta (1 faixa fina — padrão em mobile/tablet para deixar o mapa livre!)
   if (collapsed) {
     return (
       <aside
         aria-label="Resumo do treinamento interativo"
-        className="bg-[#121c14] border-b border-[#62c370]/70 px-2.5 sm:px-3 py-1.5 flex items-center justify-between gap-2 font-mono text-[11px] shrink-0"
+        className="bg-[#101a12] border-b border-[#62c370]/80 px-2.5 sm:px-3 py-1.5 flex items-center justify-between gap-2 font-mono text-[11px] shrink-0"
       >
-        <div className="flex items-center gap-2 min-w-0">
+        <button
+          type="button"
+          onClick={() => setCollapsed(false)}
+          className="flex items-center gap-2 min-w-0 text-left cursor-pointer touch-manipulation flex-1"
+        >
           <span className="px-1.5 py-0.5 bg-[#62c370] text-[#090b09] text-[9.5px] font-black shrink-0">
-            TREINO {step.number}/{TUTORIAL_STEPS.length}
+            {step.number}/{TUTORIAL_STEPS.length}
           </span>
-          <span className="text-[#ece6d8] font-bold truncate">{step.title}</span>
-        </div>
+          <span className="text-[#f0eadc] font-bold truncate">
+            {step.title}
+          </span>
+          {isStepDone && <span className="text-[#62c370] font-black shrink-0">✓</span>}
+        </button>
+
         <div className="flex items-center gap-1.5 shrink-0">
+          {(step.manualAdvanceOnly || step.allowManualSkip || isStepDone) && (
+            <button
+              type="button"
+              onClick={markAndAdvance}
+              className="min-h-[32px] px-2.5 py-0.5 bg-[#62c370] text-[#090b09] text-[10px] font-black cursor-pointer touch-manipulation"
+            >
+              {step.isFinal ? 'FIM ✓' : 'PRÓX →'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setCollapsed(false)}
             className="min-h-[32px] px-2.5 py-0.5 bg-[#1b2b1e] border border-[#62c370] text-[#7cd489] text-[10px] font-black cursor-pointer touch-manipulation"
           >
-            EXPANDIR ▼
+            VER ▼
           </button>
           <button
             type="button"
+            aria-label="Encerrar tutorial"
             onClick={onCloseTutorial}
             className="min-h-[32px] px-2 py-0.5 border border-[#3a4238] text-[#9ca698] hover:text-[#f2958d] text-[10px] font-bold cursor-pointer touch-manipulation"
           >
-            ENCERRAR
+            ✕
           </button>
         </div>
       </aside>

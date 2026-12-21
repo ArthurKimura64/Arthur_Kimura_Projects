@@ -339,7 +339,7 @@
       "name": "Firewall Determinístico Nív. 1",
       "cost": 250,
       "requires": null,
-      "desc": "Sem sorte: +2s na defesa contra Hackers, -1 popup e amplia o Lockdown pós-hack para 14s."
+      "desc": "Sem sorte: +2s na defesa contra Hackers, +350ms na Matriz de Memória e Lockdown pós-hack de 14s."
     },
     {
       "id": "firewall_2",
@@ -347,7 +347,7 @@
       "name": "Firewall Determinístico Nív. 2",
       "cost": 480,
       "requires": "firewall_1",
-      "desc": "+4s na defesa, -2 popups, erro em Rank S cai para -1s, Lockdown 18s e reduz em 35% roubo/congelamento se falhar."
+      "desc": "+4s na defesa, +700ms na Matriz, erro em Rank S cai para -1s, Lockdown 18s e reduz em 35% roubo/congelamento se falhar."
     }
   ],
   "pvp": {
@@ -377,7 +377,14 @@
       "C",
       "B",
       "A"
-    ]
+    ],
+    "botSiegeLockPenalty": {
+      "1": 0,
+      "2": 0.03,
+      "3": 0.06,
+      "4": 0.1
+    },
+    "extractionCancelRefundPercent": 30
   },
   "twoAxisDifficulty": {
     "lockTiers": {

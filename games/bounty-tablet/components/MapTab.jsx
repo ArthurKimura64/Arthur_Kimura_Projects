@@ -134,6 +134,7 @@ export default function MapTab({
   const dragRef = useRef(null);
   const pinchRef = useRef(null);
   const suppressNextTapRef = useRef(false);
+  const tapResetTimerRef = useRef(null);
 
   // Limites base do mapa (12 / 16 / 20 setores)
   const baseBounds = useMemo(() => {
@@ -163,9 +164,13 @@ export default function MapTab({
     [baseBounds]
   );
 
-  // Reseta zoom se trocar quantidade de setores
+  // Ajusta zoom inicial confortável em celulares (< 640px) e reseta ao mudar tamanho do mapa
   useEffect(() => {
-    setCamera({ zoom: 1, panX: 0, panY: 0 });
+    if (typeof window !== 'undefined' && window.innerWidth < 640) {
+      setCamera({ zoom: 1.35, panX: 0, panY: 0 });
+    } else {
+      setCamera({ zoom: 1, panX: 0, panY: 0 });
+    }
   }, [view.teamCount]);
 
   const centerOnSector = useCallback(
@@ -216,7 +221,10 @@ export default function MapTab({
       setCamera((prev) => clampCamera(prev.zoom + delta, prev.panX, prev.panY));
     };
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      if (tapResetTimerRef.current) clearTimeout(tapResetTimerRef.current);
+    };
   }, [clampCamera]);
 
   // Pointer Events unificados: 1 dedo/mouse arrasta (quando zoom > 1); 2 dedos faz pinch-to-zoom!
@@ -279,19 +287,20 @@ export default function MapTab({
   const handleStagePointerEnd = (e) => {
     pointersRef.current.delete(e.pointerId);
     if (pointersRef.current.size < 2) pinchRef.current = null;
+    const scheduleResetTap = () => {
+      if (tapResetTimerRef.current) clearTimeout(tapResetTimerRef.current);
+      tapResetTimerRef.current = setTimeout(() => {
+        suppressNextTapRef.current = false;
+      }, 40);
+    };
+
     if (dragRef.current?.pointerId === e.pointerId) {
       const wasDrag = dragRef.current.moved;
       dragRef.current = null;
-      if (wasDrag) {
-        setTimeout(() => {
-          suppressNextTapRef.current = false;
-        }, 40);
-      }
+      if (wasDrag) scheduleResetTap();
     }
     if (pointersRef.current.size === 0 && !dragRef.current) {
-      setTimeout(() => {
-        suppressNextTapRef.current = false;
-      }, 40);
+      scheduleResetTap();
     }
   };
 
@@ -916,6 +925,9 @@ export default function MapTab({
                     />
                   )}
 
+                  {/* Área de toque ampliada invisível para facilitar o clique em celulares e tablets */}
+                  <rect x="-86" y="-44" width="172" height="88" fill="transparent" />
+
                   <polygon
                     points="-76,-35 66,-35 76,-25 76,35 -76,35"
                     fill={nodeFill(s)}
@@ -1008,7 +1020,7 @@ export default function MapTab({
           <section
             aria-label="Rádio de eventos ao vivo"
             onPointerDown={(e) => e.stopPropagation()}
-            className={`hidden md:flex flex-col absolute bottom-2 left-2 z-20 bg-[#0b0e0b]/95 border border-[#2a3129] px-2.5 py-1.5 backdrop-blur-sm transition-all ${
+            className={`hidden lg:flex flex-col absolute bottom-2 left-2 z-20 bg-[#0b0e0b]/95 border border-[#2a3129] px-2.5 py-1.5 backdrop-blur-sm transition-all ${
               radioExpanded ? 'w-[min(540px,74%)] max-h-[68%] shadow-2xl border-[#eab042]/70' : 'w-[min(420px,50%)]'
             }`}
           >
@@ -1065,63 +1077,51 @@ export default function MapTab({
         </div>
       </figure>
 
-      {/* 2A. BARRA RÁPIDA MOBILE (< lg) — 1 toque na ação principal + botão DETALHES ▲ */}
+      {/* 2A. BARRA RÁPIDA ENXUTA MOBILE & TABLET (< lg) — 1 linha compacta para dar máximo espaço ao Mapa */}
       <section
         aria-label="Ação rápida do setor selecionado"
-        className={`${ui.bracketBox} lg:hidden shrink-0 p-2.5 space-y-2 bg-[#0d100d]`}
+        className={`${ui.bracketBox} lg:hidden shrink-0 px-2.5 py-2 bg-[#0d100d] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2`}
       >
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <strong className="text-sm font-black text-[#f0eadc] truncate">{sector.name}</strong>
-              <span
-                className="text-[9.5px] font-mono font-black px-1.5 py-0.5 border shrink-0"
-                style={{
-                  borderColor: ownerColor(sector.ownerTeamId),
-                  color: sector.ownerTeamId ? ownerColor(sector.ownerTeamId) : '#9ca698',
-                }}
-              >
-                {ownerLabel(sector.ownerTeamId)}{sector.ownerTeamId ? ` P${sector.garrisonPower}` : ''}
-              </span>
-            </div>
-            <p className="text-[10px] font-mono text-[#9ca698] truncate">
-              <span style={{ color: TIER_COLOR[sector.tier] }}>N{sector.tier} (+${tierInfo.minerIncome}/s)</span>
-              {' • '}
-              <span>TESOURO {vaultStep}/4</span>
-              {selectedPower > 0 && <span className="text-[#eab042]"> • SEL P{selectedPower}</span>}
-            </p>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <strong className="text-xs sm:text-sm font-black text-[#f0eadc] truncate">{sector.name}</strong>
+            <span
+              className="text-[9.5px] font-mono font-black px-1.5 py-0.5 border shrink-0"
+              style={{
+                borderColor: ownerColor(sector.ownerTeamId),
+                color: sector.ownerTeamId ? ownerColor(sector.ownerTeamId) : '#9ca698',
+              }}
+            >
+              {ownerLabel(sector.ownerTeamId)}{sector.ownerTeamId ? ` P${sector.garrisonPower}` : ''}
+            </span>
           </div>
+          <p className="text-[10px] font-mono text-[#9ca698] truncate">
+            <span style={{ color: TIER_COLOR[sector.tier] }}>N{sector.tier} (+${tierInfo.minerIncome}/s)</span>
+            {' • '}
+            <span>COFRE {vaultStep}/4</span>
+            {selectedPower > 0 && <span className="text-[#eab042]"> • SEL P{selectedPower}</span>}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5 w-full sm:w-auto shrink-0">
+          <button
+            type="button"
+            disabled={mobileQuickCta.disabled}
+            onClick={mobileQuickCta.onClick}
+            className={`${ui.cutBtn} flex-1 sm:flex-none min-h-[42px] px-3 py-1.5 font-mono text-[11px] font-black uppercase truncate cursor-pointer disabled:bg-[#1e231e] disabled:text-[#7c8778] disabled:cursor-not-allowed ${mobileQuickCta.tone}`}
+          >
+            {mobileQuickCta.label}
+          </button>
 
           <button
             type="button"
             aria-expanded={mobileDrawerOpen}
             aria-controls="mobile-sector-drawer"
             onClick={() => setMobileDrawerOpen(true)}
-            className="min-h-[38px] px-2.5 py-1 border border-[#eab042]/70 bg-[#1c180e] text-[#f5c45e] font-mono text-[10.5px] font-black uppercase shrink-0 cursor-pointer touch-manipulation"
+            className="min-h-[42px] px-2.5 py-1.5 border border-[#eab042]/70 bg-[#1c180e] text-[#f5c45e] font-mono text-[10.5px] font-black uppercase shrink-0 cursor-pointer touch-manipulation"
           >
-            DETALHES ▲
+            {me.treasureFound ? '★ DETALHES ▲' : 'DETALHES ▲'}
           </button>
-        </div>
-
-        <div className="grid grid-cols-[1fr_auto] gap-1.5">
-          <button
-            type="button"
-            disabled={mobileQuickCta.disabled}
-            onClick={mobileQuickCta.onClick}
-            className={`${ui.cutBtn} min-h-[44px] px-3 py-2 font-mono text-xs font-black uppercase truncate cursor-pointer disabled:bg-[#1e231e] disabled:text-[#7c8778] disabled:cursor-not-allowed ${mobileQuickCta.tone}`}
-          >
-            {mobileQuickCta.label}
-          </button>
-
-          {me.treasureFound && (
-            <button
-              type="button"
-              onClick={() => setMobileDrawerOpen(true)}
-              className="min-h-[44px] px-2.5 bg-[#2a1214] border border-[#de5246] text-[#f2958d] font-mono text-[10.5px] font-black cursor-pointer touch-manipulation"
-            >
-              ★ COFRE
-            </button>
-          )}
         </div>
       </section>
 

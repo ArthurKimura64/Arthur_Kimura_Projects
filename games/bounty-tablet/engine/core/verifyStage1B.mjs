@@ -31,7 +31,7 @@ const participants = [
 let state = createServerState({
   matchId: 'room_1b_test',
   mode: MATCH_MODE.MULTIPLAYER,
-  participants,
+  participants: participants.slice(0, 2),
   config,
   world,
 });

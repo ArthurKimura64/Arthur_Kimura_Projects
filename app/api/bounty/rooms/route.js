@@ -10,6 +10,7 @@ import {
   generateRoomCode,
   sanitizeRoomForClient,
 } from '../../../../lib/bounty/matchServer.js';
+import { checkRateLimit } from '../../../../lib/bounty/security.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -132,12 +133,51 @@ export async function POST(request) {
       );
     }
 
+    const rl = checkRateLimit({ userId: auth.user.id, bucket: 'ROOMS_CREATE' });
+    if (!rl.ok) {
+      return NextResponse.json({ ok: false, error: rl.error }, { status: 429 });
+    }
+
     const body = await request.json().catch(() => ({}));
     const maxPlayers = Math.max(2, Math.min(4, Number(body.maxPlayers) || 4));
     const fillBots = body.fillBots !== false;
     const tickIntervalMs = Math.max(500, Math.min(3000, Number(body.tickIntervalMs) || 1000));
 
     const admin = getSupabaseAdminClient();
+
+    // Impede spam de salas: verifica se o jogador já pertence a uma sala ativa em LOBBY
+    const { data: myMemberships } = await admin
+      .from('bt_room_players')
+      .select('room_id')
+      .eq('user_id', auth.user.id)
+      .order('joined_at', { ascending: false })
+      .limit(5);
+
+    if (myMemberships?.length) {
+      const existingIds = myMemberships.map((m) => m.room_id);
+      const { data: activeLobby } = await admin
+        .from('bt_rooms')
+        .select('id, code, status')
+        .in('id', existingIds)
+        .eq('status', 'LOBBY')
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (activeLobby) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: {
+              code: 'ALREADY_IN_LOBBY',
+              message: `Você já está na sala ativa ${activeLobby.code}. Volte para ela pelo banner no topo ou saia antes de criar outra.`,
+            },
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     let createdRoom = null;
     let lastInsertError = null;
 

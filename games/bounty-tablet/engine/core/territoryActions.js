@@ -23,7 +23,7 @@ import {
   isRequestReadyForTeam,
   markRetaliationCompleted,
 } from './requestSystem.js';
-import { createTwoAxisSiegeModal } from './minigameEngine.js';
+import { createTwoAxisSiegeModal, resolveLockTierByPower } from './minigameEngine.js';
 
 function okResult(nextState, events = []) {
   return {
@@ -156,12 +156,15 @@ export function resolveSiegeOutcome({ state, siegeId, attackerWon, config }) {
 
     const interruptedExtraction =
       defender && sector.id === state.treasureSectorId && defender.status === TEAM_STATUS.EXTRACTING;
+    const extRefund = interruptedExtraction
+      ? Math.round((config.treasure.extractionCost * (config.pvp?.extractionCancelRefundPercent ?? 30)) / 100)
+      : 0;
 
     if (defender) {
       const defHasInf = defender.upgrades.includes('infirmary');
       next = updateTeam(next, liveDefenderId, (t) => ({
         ...t,
-        credits: Math.max(0, t.credits - steal),
+        credits: Math.max(0, t.credits - steal) + extRefund,
         status: interruptedExtraction ? TEAM_STATUS.ACTIVE : t.status,
         extractingRemaining: interruptedExtraction ? 0 : t.extractingRemaining,
         roster: injureTeamHunters({
@@ -251,7 +254,10 @@ export function resolveBotSiegeByPower({ state, siegeId, config }) {
   const fortPenalty = defender?.upgrades.includes('fortification')
     ? (config.pvp?.fortificationBotDefensePenalty ?? 0.12)
     : 0;
-  const winChance = clamp(mod.botWinChance + assaultBonus - fortPenalty, 0.05, 0.95);
+  // Alinha invasão do Bot ao Eixo A (Travas Pesadas/Blindadas reduzem a chance de vitória)
+  const lockSpec = resolveLockTierByPower({ defenderPower: Math.max(1, liveGarrison.power), config });
+  const lockPenalty = config.pvp?.botSiegeLockPenalty?.[String(lockSpec.level)] ?? 0;
+  const winChance = clamp(mod.botWinChance + assaultBonus - fortPenalty - lockPenalty, 0.05, 0.95);
   const attackerWon = Math.random() < winChance;
 
   return resolveSiegeOutcome({ state, siegeId, attackerWon, config });

@@ -44,7 +44,7 @@ export default function TabletShell({
   const [focusSectorId, setFocusSectorId] = useState(null);
   const [toastMsg, setToastMsg] = useState(null);
 
-  const { ready, mode, paused, lastError, connectionState, view, edges, config, actions } = useMatchSession({
+  const { ready, mode, paused, lastError, connectionState, pendingActions, view, edges, config, actions } = useMatchSession({
     externalAdapter,
     humanUserId,
     humanCodename,
@@ -166,6 +166,15 @@ export default function TabletShell({
             <span className="px-1.5 py-0.5 bg-[#141814] border border-[#2a3129] text-[9.5px] text-[#9ca698]">
               {connectionLabel}
             </span>
+            {!isSolo && pendingActions > 0 && (
+              <span
+                role="status"
+                aria-label="Sincronizando jogada com o servidor"
+                className="px-1.5 py-0.5 bg-[#241d0c] border border-[#eab042]/70 text-[#eab042] text-[9px] font-bold"
+              >
+                SYNC
+              </span>
+            )}
           </div>
 
           {/* Bloco C (Desktop fica à direita; Mobile sobe para a Faixa 1 ao lado do título!) */}
@@ -521,7 +530,7 @@ export default function TabletShell({
       {/* RÁDIO INTERCEPTADOR MÓVEL (Garante histórico completo no celular!) */}
       {mobileRadioOpen && (
         <div
-          className="fixed inset-0 z-40 md:hidden bg-[#050605]/80 flex items-end p-2"
+          className="fixed inset-0 z-40 lg:hidden bg-[#050605]/80 flex items-end sm:items-center justify-center p-2 sm:p-4"
           onClick={() => setMobileRadioOpen(false)}
         >
           <dialog
@@ -530,7 +539,7 @@ export default function TabletShell({
             aria-modal="true"
             aria-labelledby="mobile-radio-title"
             onClick={(e) => e.stopPropagation()}
-            className={`${ui.bracketBox} relative m-0 w-full max-h-[75dvh] flex flex-col text-[#ece6d8] p-3.5 space-y-2.5 shadow-2xl font-mono`}
+            className={`${ui.bracketBox} relative m-0 w-full max-w-lg max-h-[78dvh] flex flex-col text-[#ece6d8] p-3.5 space-y-2.5 shadow-2xl font-mono`}
           >
             <header className="flex items-center justify-between gap-2 border-b border-[#252b24] pb-2">
               <h2 id="mobile-radio-title" className="text-xs font-black text-[#eab042] tracking-wider">
@@ -624,47 +633,11 @@ export default function TabletShell({
         {tab === 'equip' && <EquipmentTab view={view} config={config} sendAction={actions.sendAction} />}
       </div>
 
-      {/* 3. BARRA DE TAREFAS INFERIOR (DOCK TÁTIL NO MOBILE + TASKBAR NO DESKTOP) */}
-      <footer className={`${ui.safeBottom} bg-[#0c0e0c] border-t border-[#272d26] px-2 sm:px-2.5 pt-1.5 space-y-1.5 md:space-y-0 md:flex md:flex-wrap md:items-center md:justify-between md:gap-2 shrink-0`}>
-        {/* Faixa Mobile compacta: Operações em curso + Estoque sempre visível */}
-        <div className="flex md:hidden items-center justify-between gap-2 font-mono text-[10px] border-b border-[#1c211c] pb-1 overflow-x-auto">
-          <div className={`${ui.noScrollbar} flex items-center gap-1.5 whitespace-nowrap`}>
-            {myTasks.map((t) => (
-              <span key={t.id} className="px-1.5 py-0.5 bg-[#191d19] border border-[#3a4238] text-[#eab042]">
-                {t.label.slice(0, 12).toUpperCase()} <time className="font-black">{t.remaining}s</time>
-              </span>
-            ))}
-            {outgoingHacks.map((h) => (
-              <span key={h.id} className="px-1.5 py-0.5 bg-[#291312] border border-[#de5246] text-[#f2958d]">
-                HACK → {h.targetCodename.slice(0, 6).toUpperCase()} <time className="font-black">{h.remaining}s</time>
-              </span>
-            ))}
-            {myTasks.length === 0 && outgoingHacks.length === 0 && (
-              <span className={anyExtracting ? 'text-[#f2958d] font-bold' : 'text-[#9ca698]'}>
-                {view.objective.tag}
-              </span>
-            )}
-          </div>
-
-          <dl aria-label="Estoque de consumíveis" className="flex items-center gap-2 text-[#9ca698] shrink-0">
-            <div className="flex items-center gap-0.5">
-              <dt>M:</dt><dd className="text-[#62c370] font-bold">{me.inventory.medkit}</dd>
-            </div>
-            <div className="flex items-center gap-0.5">
-              <dt>E:</dt><dd className="text-[#5ba4b0] font-bold">{me.inventory.sector_shield}</dd>
-            </div>
-            <div className="flex items-center gap-0.5">
-              <dt>B:</dt><dd className="text-[#d97f42] font-bold">{me.inventory.breach_charge || 0}</dd>
-            </div>
-            <div className="flex items-center gap-0.5">
-              <dt>P:</dt><dd className="text-[#eab042] font-bold">{me.inventory.auto_purge}</dd>
-            </div>
-          </dl>
-        </div>
-
-        {/* Navegação Principal (Grid 4 colunas no Mobile com RÁDIO; inline no Desktop) */}
-        <nav aria-label="Barra de aplicativos do Deck" className="grid grid-cols-4 gap-1 md:flex md:items-center">
-          <div role="tablist" aria-label="Aplicativos do Deck" className="col-span-3 grid grid-cols-3 gap-1 md:flex md:items-center">
+      {/* 3. BARRA DE TAREFAS INFERIOR (1 LINHA LIMPA NO MOBILE/TABLET + TASKBAR COMPLETA NO DESKTOP) */}
+      <footer className={`${ui.safeBottom} bg-[#0c0e0c] border-t border-[#272d26] px-2 sm:px-2.5 pt-1.5 lg:flex lg:flex-wrap lg:items-center lg:justify-between lg:gap-2 shrink-0`}>
+        {/* Navegação Principal (Grid 4 colunas em Mobile/Tablet com RÁDIO; inline no Desktop lg+) */}
+        <nav aria-label="Barra de aplicativos do Deck" className="grid grid-cols-4 gap-1 lg:flex lg:items-center">
+          <div role="tablist" aria-label="Aplicativos do Deck" className="col-span-3 grid grid-cols-3 gap-1 lg:flex lg:items-center">
             {DECK_APPS.map((a, idx) => {
               const active = tab === a.id;
               const showBadge = a.id === 'app' && appBadge > 0;
@@ -681,13 +654,13 @@ export default function TabletShell({
                   tabIndex={active ? 0 : -1}
                   onKeyDown={(e) => handleTabListKeyDown(e, idx)}
                   onClick={() => setTab(a.id)}
-                  className={`min-h-[44px] md:min-h-[34px] px-2 md:px-3 py-1.5 font-mono text-[11px] md:text-xs font-bold flex items-center justify-center gap-1.5 border transition cursor-pointer touch-manipulation ${
+                  className={`min-h-[44px] lg:min-h-[34px] px-2 lg:px-3 py-1.5 font-mono text-[11px] lg:text-xs font-bold flex items-center justify-center gap-1.5 border transition cursor-pointer touch-manipulation ${
                     active
                       ? 'bg-[#1e1b12] border-[#eab042] text-[#f5c45e] shadow-[inset_0_-2px_0_#eab042]'
                       : 'bg-[#111411] border-[#252b24] text-[#9ca698] hover:text-[#dfd9cb] hover:border-[#414a3f]'
                   }`}
                 >
-                  <span className="hidden md:inline text-[10px] opacity-65">[{a.key}]</span>
+                  <span className="hidden lg:inline text-[10px] opacity-65">[{a.key}]</span>
                   <span>{a.shortLabel}</span>
                   {showBadge && (
                     <span className={`text-[10px] px-1 font-black ${urgent ? 'bg-[#eab042] text-[#090b09]' : 'bg-[#222821] text-[#d5d0c3]'}`}>
@@ -699,14 +672,14 @@ export default function TabletShell({
             })}
           </div>
 
-          {/* Botão RÁDIO exclusivo para Mobile (< md) */}
+          {/* Botão RÁDIO para Mobile e Tablet (< lg) */}
           <button
             type="button"
             aria-haspopup="dialog"
             aria-expanded={mobileRadioOpen}
             aria-controls="mobile-radio-dialog"
             onClick={openMobileRadio}
-            className={`md:hidden min-h-[44px] px-2 py-1.5 font-mono text-[11px] font-bold flex items-center justify-center gap-1 border cursor-pointer touch-manipulation ${
+            className={`lg:hidden min-h-[44px] px-2 py-1.5 font-mono text-[11px] font-bold flex items-center justify-center gap-1 border cursor-pointer touch-manipulation ${
               hasUnreadDangerLog
                 ? 'bg-[#2a1110] border-[#de5246] text-[#f2958d]'
                 : 'bg-[#111411] border-[#252b24] text-[#eab042]'
@@ -717,8 +690,8 @@ export default function TabletShell({
           </button>
         </nav>
 
-        {/* Operações ativas (Desktop) */}
-        <div className="hidden md:flex flex-wrap items-center gap-1.5 font-mono text-[10.5px]">
+        {/* Operações ativas (Desktop lg+) */}
+        <div className="hidden lg:flex flex-wrap items-center gap-1.5 font-mono text-[10.5px]">
           {myTasks.map((t) => (
             <span key={t.id} className="px-2 py-0.5 bg-[#191d19] border border-[#3a4238] text-[#eab042]">
               {t.label.toUpperCase()} <time className="font-black tabular-nums">{t.remaining}s</time>
@@ -731,8 +704,8 @@ export default function TabletShell({
           ))}
         </div>
 
-        {/* Inventário + Objetivo (Desktop) */}
-        <div className="hidden md:flex items-center gap-3 font-mono text-[10.5px]">
+        {/* Inventário + Objetivo (Desktop lg+) */}
+        <div className="hidden lg:flex items-center gap-3 font-mono text-[10.5px]">
           <dl aria-label="Estoque de consumíveis" className="flex items-center gap-2 text-[#9ca698]">
             <div className="flex items-center gap-0.5">
               <dt>MED:</dt><dd className="text-[#62c370] font-bold">{me.inventory.medkit}</dd>

@@ -93,11 +93,16 @@ function applyHackPayloadToTarget({ targetTeam, op, firewallLevel = 0, config = 
     }
   } else if (op.type === 'EMP') {
     const empSec = scaleSeconds(op.seconds || 10);
+    const wasExtracting = targetTeam.status === TEAM_STATUS.EXTRACTING;
+    const extRefund = wasExtracting && config
+      ? Math.round((config.treasure.extractionCost * (config.pvp?.extractionCancelRefundPercent ?? 30)) / 100)
+      : 0;
+    next.credits += extRefund;
     next.status = TEAM_STATUS.RECOVERING;
     next.extractingRemaining = 0;
     next.recoverRemaining = Math.max(next.recoverRemaining || 0, empSec);
     const sub = sabotageOnePrepOrClues();
-    effectText = `cancelou Extração (${sub})`;
+    effectText = `cancelou Extração (${sub}${extRefund > 0 ? `, reembolso $${extRefund}` : ''})`;
   } else if (op.type === 'TOTAL') {
     const sub = sabotageOnePrepOrClues();
     const totalSec = scaleSeconds(op.seconds || 10);
@@ -106,6 +111,10 @@ function applyHackPayloadToTarget({ targetTeam, op, firewallLevel = 0, config = 
     next.status = TEAM_STATUS.RECOVERING;
     next.recoverRemaining = Math.max(next.recoverRemaining || 0, totalSec);
     if (targetTeam.status === TEAM_STATUS.EXTRACTING) {
+      const extRefund = config
+        ? Math.round((config.treasure.extractionCost * (config.pvp?.extractionCancelRefundPercent ?? 30)) / 100)
+        : 0;
+      next.credits += extRefund;
       next.extractingRemaining = 0;
     }
     effectText = `${sub} e roubou $${stolen}`;
@@ -281,7 +290,7 @@ function handleHireHackerOffer({ state, actorTeamId, payload, config }) {
   };
 
   // Firewall determinístico (ZERO RNG em PvP): todo Hacker dispara defesa ativa,
-  // e o Firewall concede +2s/+4s, -1/-2 popups, Lockdown 14s/18s e -35% de dano no Nív. 2.
+  // e o Firewall concede +2s/+4s, +350/+700ms na Matriz, Lockdown 14s/18s e -35% de dano no Nív. 2.
   const targetFw = getTeamFirewallLevel({ team: target });
 
   const hackId = `hack_${next.nextHackId}`;

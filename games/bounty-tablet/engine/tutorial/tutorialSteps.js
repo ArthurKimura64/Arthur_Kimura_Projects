@@ -131,7 +131,7 @@ export const TUTORIAL_STEPS = [
     tag: 'COMBATE',
     title: 'Invasões em 2 Eixos & Hackers',
     summary:
-      'Defender seus setores é automático (depende do poder da guarnição — nunca abre minigame). Já INVADIR um rival abre 1 de 9 minigames em 2 Eixos: a força do defensor define a Trava, e sua vantagem de poder define a Margem de tempo. Hackers disparam defesa ativa e geram Lockdown (10s–18s) anti-spam.',
+      'Defender seus setores é automático (depende do poder da guarnição — nunca abre minigame). Já INVADIR um rival abre 1 de 11 minigames codificados em 2 Eixos: a força do defensor define a Trava, e sua vantagem de poder define a Margem de tempo. Hackers disparam defesa ativa e geram Lockdown (10s–18s) anti-spam.',
     actionHint: 'Invada um setor rival no Mapa, dispare 1 Hacker na Rede OU clique em "ENTENDI, AVANÇAR".',
     tip: 'Dica: em ataques em equipe, o poder de todos os caçadores selecionados na Base é somado!',
     targetTab: 'map',
