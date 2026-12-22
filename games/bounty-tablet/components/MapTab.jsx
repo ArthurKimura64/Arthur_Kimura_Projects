@@ -1016,64 +1016,6 @@ export default function MapTab({
             })}
           </svg>
 
-          {/* Rádio Interceptador Expansível (Desktop md+; no Mobile abre pelo botão RÁDIO no dock!) */}
-          <section
-            aria-label="Rádio de eventos ao vivo"
-            onPointerDown={(e) => e.stopPropagation()}
-            className={`hidden lg:flex flex-col absolute bottom-2 left-2 z-20 bg-[#0b0e0b]/95 border border-[#2a3129] px-2.5 py-1.5 backdrop-blur-sm transition-all ${
-              radioExpanded ? 'w-[min(540px,74%)] max-h-[68%] shadow-2xl border-[#eab042]/70' : 'w-[min(420px,50%)]'
-            }`}
-          >
-            <header className="flex items-center justify-between gap-2 text-[9.5px] font-mono uppercase tracking-[0.14em] text-[#9ca698] mb-1">
-              <h3 className="text-[#eab042] font-bold">RÁDIO // {radioExpanded ? 'LOG COMPLETO' : 'AO VIVO'}</h3>
-              <div className="flex items-center gap-1.5">
-                {radioExpanded && (
-                  <div role="group" aria-label="Filtrar log do rádio" className="flex gap-1">
-                    {[['all', 'TUDO'], ['danger', 'CRÍT'], ['warning', 'ALRT'], ['success', 'OK']].map(([id, lbl]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        aria-pressed={radioFilter === id}
-                        onClick={() => setRadioFilter(id)}
-                        className={`px-1.5 py-0.5 border cursor-pointer ${
-                          radioFilter === id ? 'bg-[#eab042] border-[#eab042] text-[#090b09] font-black' : 'border-[#2b322a] text-[#9ca698]'
-                        }`}
-                      >
-                        {lbl}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  aria-expanded={radioExpanded}
-                  onClick={() => setRadioExpanded((v) => !v)}
-                  className="text-[#eab042] hover:underline font-bold cursor-pointer"
-                >
-                  {radioExpanded ? '[MINIMIZAR]' : '[EXPANDIR]'}
-                </button>
-              </div>
-            </header>
-            <ol aria-live="polite" className={`${ui.scrollThin} space-y-0.5 text-[10.5px] font-mono ${radioExpanded ? 'overflow-y-auto pr-1' : ''}`}>
-              {(radioExpanded
-                ? (radioFilter === 'all' ? logs : logs.filter((l) => l.severity === radioFilter))
-                : logs.slice(0, 3)
-              ).map((ev) => (
-                <li
-                  key={ev.id}
-                  className={`${radioExpanded ? '' : 'truncate'} ${
-                    ev.severity === 'danger' ? 'text-[#f2958d]'
-                    : ev.severity === 'success' ? 'text-[#8be097]'
-                    : ev.severity === 'warning' ? 'text-[#f2cb77]'
-                    : 'text-[#b8c2b5]'
-                  }`}
-                >
-                  <time className="text-[#788274] mr-1.5">[{ev.ts}]</time>
-                  {ev.message}
-                </li>
-              ))}
-            </ol>
-          </section>
         </div>
       </figure>
 
@@ -1159,12 +1101,88 @@ export default function MapTab({
         </div>
       )}
 
-      {/* 2C. INSPETOR LATERAL PERMANENTE NO DESKTOP (lg+) */}
+      {/* 2C. BARRA LATERAL DIREITA NO DESKTOP (lg+): INSPETOR + RÁDIO/LOG */}
       <aside
-        aria-label="Inspetor tático do setor"
-        className={`${ui.bracketBox} ${ui.scrollThin} hidden lg:flex flex-col h-full min-h-0 overflow-y-auto`}
+        aria-label="Inspetor tático do setor e log de operações"
+        className={`${ui.bracketBox} hidden lg:flex flex-col h-full min-h-0 overflow-hidden`}
       >
-        <MapInspectorPanel {...inspectorProps} />
+        <div className={`${ui.scrollThin} flex-1 min-h-0 overflow-y-auto`}>
+          <MapInspectorPanel {...inspectorProps} />
+        </div>
+
+        {/* Rádio / Log ancorado na base da barra lateral direita (mapa 100% livre!) */}
+        <section
+          aria-labelledby="sidebar-radio-heading"
+          className={`flex flex-col border-t-2 border-[#2a3129] bg-[#0a0d0a] shrink-0 transition-all ${
+            radioExpanded ? 'h-[48%] border-t-[#eab042]/70' : 'h-[126px]'
+          }`}
+        >
+          <header className="px-3 py-1.5 bg-[#0d110d] border-b border-[#222821] flex items-center justify-between gap-2 text-[9.5px] font-mono uppercase tracking-[0.12em] text-[#9ca698] shrink-0">
+            <h2 id="sidebar-radio-heading" className="text-[#eab042] font-bold">
+              RÁDIO // {radioExpanded ? 'LOG COMPLETO' : 'AO VIVO'}
+            </h2>
+            <button
+              type="button"
+              aria-expanded={radioExpanded}
+              onClick={() => setRadioExpanded((v) => !v)}
+              className="text-[#eab042] hover:underline font-bold cursor-pointer"
+            >
+              {radioExpanded ? '[RECOLHER ▼]' : '[EXPANDIR ▲]'}
+            </button>
+          </header>
+
+          {radioExpanded && (
+            <div
+              role="group"
+              aria-label="Filtrar log do rádio"
+              className="px-2.5 py-1.5 border-b border-[#1d231d] grid grid-cols-4 gap-1 font-mono text-[9.5px] shrink-0 bg-[#0c0f0c]"
+            >
+              {[['all', 'TUDO'], ['danger', 'CRÍT'], ['warning', 'ALRT'], ['success', 'OK']].map(([id, lbl]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={radioFilter === id}
+                  onClick={() => setRadioFilter(id)}
+                  className={`py-0.5 border cursor-pointer ${
+                    radioFilter === id
+                      ? 'bg-[#eab042] border-[#eab042] text-[#090b09] font-black'
+                      : 'border-[#2b322a] text-[#9ca698] hover:border-[#495247]'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <ol
+            aria-live="polite"
+            className={`${ui.scrollThin} flex-1 min-h-0 overflow-y-auto px-3 py-1.5 space-y-1 text-[10.5px] font-mono`}
+          >
+            {(() => {
+              const displayedLogs = radioExpanded
+                ? (radioFilter === 'all' ? logs : logs.filter((l) => l.severity === radioFilter))
+                : logs.slice(0, 8);
+              if (displayedLogs.length === 0) {
+                return <li className="text-[#788274] py-2 text-center">Sem eventos neste filtro.</li>;
+              }
+              return displayedLogs.map((ev) => (
+                <li
+                  key={ev.id}
+                  className={`${radioExpanded ? 'leading-snug' : 'truncate'} ${
+                    ev.severity === 'danger' ? 'text-[#f2958d]'
+                    : ev.severity === 'success' ? 'text-[#8be097]'
+                    : ev.severity === 'warning' ? 'text-[#f2cb77]'
+                    : 'text-[#b8c2b5]'
+                  }`}
+                >
+                  <time className="text-[#788274] mr-1.5">[{ev.ts}]</time>
+                  {ev.message}
+                </li>
+              ));
+            })()}
+          </ol>
+        </section>
       </aside>
     </div>
   );
