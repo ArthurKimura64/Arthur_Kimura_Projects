@@ -1,6 +1,11 @@
 import { MATCH_MODE, MATCH_STATUS, ACTION_TYPES } from '../core/constants.js';
-import { evaluateModalAnswer } from '../core/minigameEngine.js';
-import { applyPendingOptimisticActions } from './optimisticView.js';
+import { evaluateModalAnswer, computeSliderPosition, SLIDER_START_POS } from '../core/minigameEngine.js';
+import {
+  OPTIMISTIC_HUNTER_PREFIX,
+  applyPendingOptimisticActions,
+  remapTempHunterIdsInPayload,
+  payloadHasUnresolvedTempHunterId,
+} from './optimisticView.js';
 import {
   getPrivateViewTopic,
   getRoomPresenceTopic,
@@ -65,8 +70,15 @@ function requiresServerRoundGeneration(modal, value) {
     return Boolean(value === modal.targetCode && (modal.round || 1) < (modal.totalRounds || 1));
   }
   if (modal.mode === 'SLIDER_SYNC') {
-    const pos = Number(value);
-    const inside = pos >= modal.zoneStart && pos <= modal.zoneStart + modal.zoneWidth;
+    const pos =
+      value && typeof value === 'object'
+        ? computeSliderPosition({
+            elapsedMs: value.elapsedMs,
+            speed: modal.speed,
+            startPos: modal.sliderStartPos ?? SLIDER_START_POS,
+          })
+        : Number(value);
+    const inside = pos >= modal.zoneStart - 2 && pos <= modal.zoneStart + modal.zoneWidth + 2;
     return Boolean(inside && modal.locksDone + 1 < modal.locksTarget);
   }
   if (modal.mode === 'CIPHER_MATH') {
@@ -112,14 +124,17 @@ export function createOnlineAdapter({
   let lastElapsedValue = initialView?.elapsed ?? -1;
   let lastElapsedAdvanceAt = initialView ? Date.now() : 0;
 
-  let actionQueue = Promise.resolve();
+  let queuedRequests = [];
+  let drainingQueue = false;
   let actionsInFlight = 0;
   let connectPromise = null;
   let destroyed = false;
 
-  // Fila de operações otimistas ainda em trânsito
+  // Fila de operações otimistas ainda em trânsito + remapeamento de IDs provisórios de recrutamento
   let nextOpId = 1;
   let pendingOps = [];
+  const tempHunterIdMap = new Map();
+  const failedTempHunterIds = new Set();
 
   // Estado otimista do minigame ativo (0ms no clique + validação em lote no servidor)
   let optimisticModal = null;
@@ -142,7 +157,9 @@ export function createOnlineAdapter({
         ...view,
         me: {
           ...view.me,
-          activeModal: { ...optimisticModal.modal },
+          activeModal: optimisticModal.closedOptimistically
+            ? null
+            : { ...optimisticModal.modal },
         },
       };
     }
@@ -191,7 +208,7 @@ export function createOnlineAdapter({
         optimisticModal = null;
       } else if (clearOptimisticForModalId === optimisticModal.modalId && optimisticModal.pendingValues.length === 0) {
         optimisticModal = null;
-      } else {
+      } else if (!optimisticModal.closedOptimistically && optimisticModal.modal) {
         optimisticModal = {
           ...optimisticModal,
           modal: {
@@ -269,9 +286,13 @@ export function createOnlineAdapter({
     if (destroyed || !isTickLeader) return;
     if (currentView?.status === MATCH_STATUS.FINISHED) return;
 
-    // Se há uma ação em voo neste exato instante, apenas aguarda 140ms (não pula 1s inteiro!)
-    if (tickInFlight || actionsInFlight > 0) {
-      scheduleNextTick(140);
+    // Evita apenas duplicidade de tick; ações em voo já são serializadas pelo lock compartilhado do servidor!
+    if (tickInFlight) {
+      scheduleNextTick(120);
+      return;
+    }
+    if (actionsInFlight > 0 && Date.now() - lastElapsedAdvanceAt < tickIntervalMs * 1.4) {
+      scheduleNextTick(90);
       return;
     }
 
@@ -467,59 +488,191 @@ export function createOnlineAdapter({
     return connectPromise;
   }
 
-  function enqueueServerAction(type, payload = {}, { modalBatchId = null, optimisticOpId = null } = {}) {
-    actionsInFlight += 1;
-    const run = async () => {
-      try {
-        if (destroyed) return { ok: false, error: { code: 'DESTROYED', message: 'Conexão encerrada.' } };
+  function canCoalesceQueuedItem(item) {
+    if (!item) return false;
+    // HIRE_HUNTER_OFFER e MODAL_ANSWER mantêm envio isolado p/ remapeamento de opt_h_* e controle de modal
+    if (item.hireMeta || item.modalBatchId) return false;
+    if (item.type === ACTION_TYPES.START_SECTOR_SIEGE) return false;
+    return true;
+  }
 
-        const res = await authedFetch('/action', {
-          method: 'POST',
-          body: { roomId, type, payload },
-        });
-
-        if (destroyed) return { ok: false, error: { code: 'DESTROYED', message: 'Conexão encerrada.' } };
-
-        if (optimisticOpId !== null) {
-          pendingOps = pendingOps.filter((op) => op.id !== optimisticOpId);
+  async function executeBatchChunk(chunk) {
+    const isBatchCall = chunk.length > 1;
+    const body = isBatchCall
+      ? {
+          roomId,
+          actions: chunk.map((it) => ({ type: it.type, payload: it.resolvedPayload })),
         }
+      : {
+          roomId,
+          type: chunk[0].type,
+          payload: chunk[0].resolvedPayload,
+        };
 
-        if (res.ok) {
-          if (res.data?.view) {
-            const accepted = applyIncomingView(res.data.view, { clearOptimisticForModalId: modalBatchId });
-            if (!accepted) emit();
-          } else {
-            lastError = null;
-            emit();
-          }
+    const res = await authedFetch('/action', {
+      method: 'POST',
+      body,
+    });
 
-          // Reajusta o próximo tick apenas usando o tempo exato devolvido pelo servidor (sem nunca pular!)
-          if (isTickLeader && typeof res.data?.nextTickInMs === 'number') {
-            scheduleNextTick(
-              computeCalibratedTickDelay({
-                nextTickInMs: res.data.nextTickInMs,
-                rttMs: smoothedRttMs,
-                tickIntervalMs,
-              })
-            );
-          }
-          return { ok: true, error: null };
-        }
-
-        if (modalBatchId && optimisticModal?.modalId === modalBatchId) {
-          optimisticModal = null;
-        }
-        lastError = res.error;
-        emit();
-        return { ok: false, error: res.error };
-      } finally {
-        actionsInFlight = Math.max(0, actionsInFlight - 1);
+    if (destroyed) {
+      for (const it of chunk) {
+        it.resolve({ ok: false, error: { code: 'DESTROYED', message: 'Conexão encerrada.' } });
       }
-    };
+      return;
+    }
 
-    const resultPromise = actionQueue.then(run, run);
-    actionQueue = resultPromise.catch(() => {});
-    return resultPromise;
+    const doneOpIds = new Set(chunk.map((it) => it.optimisticOpId).filter((id) => id !== null));
+    if (doneOpIds.size > 0) {
+      pendingOps = pendingOps.filter((op) => !doneOpIds.has(op.id));
+    }
+
+    if (res.ok) {
+      const first = chunk[0];
+      // Remapeia ID provisório (`opt_h_*`) -> ID real do servidor para ações enfileiradas em seguida!
+      if (!isBatchCall && first.hireMeta && res.data?.view?.me?.roster) {
+        const addedUnits = res.data.view.me.roster.filter(
+          (h) => !first.hireMeta.existingIds.has(h.id)
+        );
+        const matched =
+          addedUnits.find((h) => first.hireMeta.offerName && h.name === first.hireMeta.offerName) ||
+          addedUnits[0];
+        if (matched?.id) {
+          tempHunterIdMap.set(first.hireMeta.tempHunterId, matched.id);
+          pendingOps = pendingOps.map((op) => ({
+            ...op,
+            payload: remapTempHunterIdsInPayload(op.payload, tempHunterIdMap),
+          }));
+        }
+      }
+
+      const modalBatchId = !isBatchCall ? first.modalBatchId : null;
+      if (res.data?.view) {
+        const accepted = applyIncomingView(res.data.view, { clearOptimisticForModalId: modalBatchId });
+        if (!accepted) emit();
+      } else {
+        lastError = null;
+        emit();
+      }
+
+      if (isTickLeader && typeof res.data?.nextTickInMs === 'number') {
+        scheduleNextTick(
+          computeCalibratedTickDelay({
+            nextTickInMs: res.data.nextTickInMs,
+            rttMs: smoothedRttMs,
+            tickIntervalMs,
+          })
+        );
+      }
+
+      const itemResults = Array.isArray(res.data?.results) ? res.data.results : null;
+      chunk.forEach((it, idx) => {
+        const itemRes = itemResults?.[idx];
+        if (itemRes) {
+          it.resolve({ ok: Boolean(itemRes.ok), error: itemRes.error || null });
+        } else {
+          it.resolve({ ok: true, error: null });
+        }
+      });
+      return;
+    }
+
+    for (const it of chunk) {
+      if (it.hireMeta?.tempHunterId) {
+        failedTempHunterIds.add(it.hireMeta.tempHunterId);
+        pendingOps = pendingOps.filter((op) => {
+          const p = op.payload;
+          if (!p) return true;
+          if (p.hunterId === it.hireMeta.tempHunterId) return false;
+          if (Array.isArray(p.hunterIds) && p.hunterIds.includes(it.hireMeta.tempHunterId)) return false;
+          return true;
+        });
+      }
+      if (it.modalBatchId && optimisticModal?.modalId === it.modalBatchId) {
+        optimisticModal = null;
+      }
+    }
+
+    lastError = res.error;
+    emit();
+    for (const it of chunk) {
+      it.resolve({ ok: false, error: res.error });
+    }
+  }
+
+  async function drainActionQueue() {
+    if (drainingQueue) return;
+    drainingQueue = true;
+
+    try {
+      while (queuedRequests.length > 0 && !destroyed) {
+        const chunk = [];
+        while (queuedRequests.length > 0 && chunk.length < 6) {
+          const nextItem = queuedRequests[0];
+          const resolvedPayload = remapTempHunterIdsInPayload(nextItem.payload, tempHunterIdMap);
+
+          // Se a ação ainda referencia um ID provisório (ex: contratação anterior falhou), aborta localmente
+          if (payloadHasUnresolvedTempHunterId(resolvedPayload)) {
+            queuedRequests.shift();
+            if (nextItem.optimisticOpId !== null) {
+              pendingOps = pendingOps.filter((op) => op.id !== nextItem.optimisticOpId);
+            }
+            const depErr = {
+              code: 'OPTIMISTIC_DEPENDENCY_FAILED',
+              message: 'Recrutamento anterior não foi confirmado pelo servidor.',
+            };
+            lastError = depErr;
+            emit();
+            nextItem.resolve({ ok: false, error: depErr });
+            continue;
+          }
+
+          if (chunk.length > 0 && (!canCoalesceQueuedItem(chunk[0]) || !canCoalesceQueuedItem(nextItem))) {
+            break;
+          }
+
+          queuedRequests.shift();
+          chunk.push({ ...nextItem, resolvedPayload });
+
+          if (!canCoalesceQueuedItem(nextItem)) break;
+        }
+
+        if (chunk.length === 0) continue;
+
+        actionsInFlight += 1;
+        try {
+          await executeBatchChunk(chunk);
+        } finally {
+          actionsInFlight = Math.max(0, actionsInFlight - 1);
+        }
+      }
+    } finally {
+      drainingQueue = false;
+      if (queuedRequests.length > 0 && !destroyed) {
+        drainActionQueue();
+      }
+    }
+  }
+
+  function enqueueServerAction(
+    type,
+    payload = {},
+    { modalBatchId = null, optimisticOpId = null, hireMeta = null } = {}
+  ) {
+    return new Promise((resolve) => {
+      if (destroyed) {
+        resolve({ ok: false, error: { code: 'DESTROYED', message: 'Conexão encerrada.' } });
+        return;
+      }
+      queuedRequests.push({
+        type,
+        payload,
+        modalBatchId,
+        optimisticOpId,
+        hireMeta,
+        resolve,
+      });
+      drainActionQueue();
+    });
   }
 
   function sendAction(type, payload = {}) {
@@ -554,6 +707,22 @@ export function createOnlineAdapter({
         const nextPending = [...pendingValues, payload?.value];
 
         if (evalRes.outcome === 'CONTINUE') {
+          const penalizedTime = evalRes.modal.remainingSeconds < baseModal.remainingSeconds;
+          if (penalizedTime) {
+            // Sincroniza imediatamente penalidades de tempo (-1s/-2s ou REVER) para manter o cerco/hack alinhado!
+            optimisticModal = {
+              modalId: serverModal.id,
+              modal: evalRes.modal,
+              pendingValues: [],
+            };
+            emit();
+            return enqueueServerAction(
+              ACTION_TYPES.MODAL_ANSWER,
+              { modalId: serverModal.id, values: nextPending },
+              { modalBatchId: serverModal.id }
+            );
+          }
+
           optimisticModal = {
             modalId: serverModal.id,
             modal: evalRes.modal,
@@ -566,6 +735,7 @@ export function createOnlineAdapter({
         optimisticModal = {
           modalId: serverModal.id,
           modal: evalRes.modal,
+          closedOptimistically: true,
           pendingValues: [],
         };
         emit();
@@ -582,15 +752,30 @@ export function createOnlineAdapter({
     }
 
     // 2. Previsão otimista em 0ms para todas as outras ações do jogo!
+    const normalizedPayload = remapTempHunterIdsInPayload(payload, tempHunterIdMap);
+    let hireMeta = null;
+
+    if (type === ACTION_TYPES.HIRE_HUNTER_OFFER && normalizedPayload?.offerId && currentView?.me) {
+      const tempHunterId = `${OPTIMISTIC_HUNTER_PREFIX}${normalizedPayload.offerId}`;
+      tempHunterIdMap.delete(tempHunterId);
+      failedTempHunterIds.delete(tempHunterId);
+      const offer = (currentView.hunterOffers || []).find((o) => o.id === normalizedPayload.offerId);
+      hireMeta = {
+        tempHunterId,
+        offerName: offer?.name || null,
+        existingIds: new Set((currentView.me.roster || []).map((h) => h.id)),
+      };
+    }
+
     let optimisticOpId = null;
     if (config && currentView) {
       optimisticOpId = nextOpId;
       nextOpId += 1;
-      pendingOps = [...pendingOps, { id: optimisticOpId, type, payload }];
+      pendingOps = [...pendingOps, { id: optimisticOpId, type, payload: normalizedPayload }];
       emit();
     }
 
-    return enqueueServerAction(type, payload, { optimisticOpId });
+    return enqueueServerAction(type, normalizedPayload, { optimisticOpId, hireMeta });
   }
 
   function togglePause() {}
@@ -607,6 +792,12 @@ export function createOnlineAdapter({
     destroyed = true;
     optimisticModal = null;
     pendingOps = [];
+    for (const it of queuedRequests) {
+      it.resolve({ ok: false, error: { code: 'DESTROYED', message: 'Conexão encerrada.' } });
+    }
+    queuedRequests = [];
+    tempHunterIdMap.clear();
+    failedTempHunterIds.clear();
     connectPromise = null;
     cleanupChannels();
     listeners.clear();

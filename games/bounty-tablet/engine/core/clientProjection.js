@@ -1,4 +1,5 @@
 import {
+  BOT_DIFFICULTY,
   MATCH_STATUS,
   TEAM_STATUS,
   HUNTER_STATUS,
@@ -7,12 +8,15 @@ import {
   LOG_SCOPE,
 } from './constants.js';
 import {
+  createEmptyTeamStats,
   getTeam,
   getTeamIdleHunters,
   getTeamOwnedSectors,
   getTeamFirewallLevel,
   getTeamIncomeBreakdown,
   getTeamProgressPercent,
+  getTeamDistrictSynergies,
+  getTeamLockCost,
   getSectorGarrison,
 } from './selectors.js';
 import {
@@ -70,9 +74,10 @@ function buildTeamObjective({ state, viewer, config }) {
   }
 
   if (!viewer.treasureLocked) {
+    const lockCost = getTeamLockCost({ state, team: viewer, config });
     return {
       tag: '2. TRAVAR COFRE',
-      text: `Controle ${tSector?.name || 'o setor vermelho'} e pague $${config.treasure.lockCost} para travar o cofre.`,
+      text: `Controle ${tSector?.name || 'o setor vermelho'} e pague $${lockCost} para travar o cofre.`,
       tab: 'map',
     };
   }
@@ -103,7 +108,6 @@ function projectOpponent({ state, opponent, config }) {
   else if (opponent.treasureLocked) statusLabel = `Cofre (${opponent.completedPreps.length}/${config.treasure.prepTasks.length} prep)`;
   else if (opponent.treasureFound) statusLabel = 'Localizou Tesouro!';
 
-  const idleCount = opponent.roster.filter((h) => h.status === HUNTER_STATUS.IDLE).length;
   const injuredCount = opponent.roster.filter((h) => h.status === HUNTER_STATUS.INJURED).length;
   const lockdownRemaining = Math.max(0, (opponent.lockdownUntil || 0) - state.elapsed);
   const income = getTeamIncomeBreakdown({ state, teamId: opponent.teamId, config });
@@ -131,7 +135,6 @@ function projectOpponent({ state, opponent, config }) {
     creditsLabel: `$${opponent.credits}`,
     totalIncome: income.totalIncome,
     rosterTotal: opponent.roster.length,
-    idleCount,
     injuredCount,
     firewallLevel: getTeamFirewallLevel({ team: opponent }),
     hasFortification: opponent.upgrades.includes('fortification'),
@@ -173,6 +176,8 @@ export function projectClientView({ state, viewerTeamId, config }) {
         defenderTeamId: sg.defenderTeamId,
         attackerPower: sg.attackerPower,
         defenderPower: sg.defenderPower,
+        ownerChangedDuringSiege: Boolean(sg.ownerChangedDuringSiege),
+        reclashCount: sg.reclashCount || 0,
         remaining: sg.remaining,
         totalSeconds: sg.totalSeconds,
       }));
@@ -226,8 +231,14 @@ export function projectClientView({ state, viewerTeamId, config }) {
     upgrades: [...viewer.upgrades],
     firewallLevel: getTeamFirewallLevel({ team: viewer }),
     inventory: { ...viewer.inventory },
+    consumablePurchases: { ...(viewer.consumablePurchases || {}) },
+    isPioneer: Boolean(state.pioneerTeamId && state.pioneerTeamId === viewerTeamId),
+    lockCost: getTeamLockCost({ state, team: viewer, config }),
+    districtSynergies: getTeamDistrictSynergies({ state, teamId: viewerTeamId, config }),
     lockdownRemaining,
     activeModal: viewer.activeModal ? { ...viewer.activeModal } : null,
+    lastModalResult: viewer.lastModalResult ? { ...viewer.lastModalResult } : null,
+    stats: { ...createEmptyTeamStats(), ...(viewer.stats || {}) },
   };
 
   // 3. Oponentes com telemetria pública natural (mantendo pistas privadas e Tesouro em Fog of War)
@@ -297,9 +308,41 @@ export function projectClientView({ state, viewerTeamId, config }) {
       severity: entry.severity,
     }));
 
+  // Placar final projetado apenas ao encerrar a partida (zero vazamento durante Fog of War!)
+  const scoreboard =
+    state.status === MATCH_STATUS.FINISHED
+      ? state.teamOrder
+          .map((tid) => {
+            const t = state.teams[tid];
+            const owned = getTeamOwnedSectors({ state, teamId: tid });
+            const minerCount = owned.filter((s) => s.hasMiner).length;
+            const isWinner = state.winnerTeamId === tid;
+            return {
+              teamId: tid,
+              codename: t.codename,
+              color: t.color,
+              isBot: Boolean(t.isBot),
+              isWinner,
+              progressPercent: isWinner ? 100 : getTeamProgressPercent({ state, teamId: tid, config }),
+              ownedCount: owned.length,
+              minerCount,
+              credits: t.credits,
+              stats: { ...createEmptyTeamStats(), ...(t.stats || {}) },
+            };
+          })
+          .sort(
+            (a, b) =>
+              (Number(b.isWinner) - Number(a.isWinner)) ||
+              (b.progressPercent - a.progressPercent) ||
+              (b.ownedCount - a.ownedCount) ||
+              (b.credits - a.credits)
+          )
+      : null;
+
   return {
     matchId: state.matchId,
     mode: state.mode,
+    botDifficulty: state.botDifficulty || BOT_DIFFICULTY.NORMAL,
     version: state.version,
     status: state.status,
     winnerTeamId: state.winnerTeamId,
@@ -323,6 +366,8 @@ export function projectClientView({ state, viewerTeamId, config }) {
       defenderCodename: state.teams[sg.defenderTeamId]?.codename || 'Rival',
       attackerPower: sg.attackerPower,
       defenderPower: sg.defenderPower,
+      ownerChangedDuringSiege: Boolean(sg.ownerChangedDuringSiege),
+      reclashCount: sg.reclashCount || 0,
       remaining: sg.remaining,
       totalSeconds: sg.totalSeconds,
     })),
@@ -332,6 +377,7 @@ export function projectClientView({ state, viewerTeamId, config }) {
     hackerOffers: state.hackerOffers.map((o) => ({ ...o, op: { ...o.op } })),
     nextHunterIn: Math.max(0, config.market.hunterSpawnSeconds - state.hunterOfferTick),
     nextHackerIn: Math.max(0, config.market.hackerSpawnSeconds - state.hackerOfferTick),
+    scoreboard,
     logs,
   };
 }

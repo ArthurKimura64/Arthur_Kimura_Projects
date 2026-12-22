@@ -26,10 +26,90 @@ export function shuffle(arr) {
   return copy;
 }
 
-export function getHunterHireCost({ rank, totalHunters, config }) {
+export function getHunterHireCost({ rank, totalHunters, config, discountPercent = 0 }) {
   const base = config.ranks[rank].baseCost;
   const extra = Math.max(0, totalHunters - 2);
-  return Math.round((base * (100 + extra * config.match.expansionTaxStepPercent)) / 100);
+  const raw = Math.round((base * (100 + extra * config.match.expansionTaxStepPercent)) / 100);
+  if (discountPercent > 0) {
+    return Math.max(1, Math.round((raw * (100 - discountPercent)) / 100));
+  }
+  return raw;
+}
+
+export function getConsumableCost({ baseCost, purchaseCount = 0, config, discountPercent = 0 }) {
+  const step = config?.match?.consumableEscalationStepPercent ?? 30;
+  const count = Math.max(0, Number(purchaseCount) || 0);
+  const escalated = Math.round((baseCost * (100 + count * step)) / 100);
+  if (discountPercent > 0) {
+    return Math.max(1, Math.round((escalated * (100 - discountPercent)) / 100));
+  }
+  return escalated;
+}
+
+export function getActiveDistrictSynergies({ sectorsMap, teamId, config }) {
+  const result = {
+    activeZones: [],
+    byZone: {},
+    hireDiscountPercent: 0,
+    minerIncomeBonusPercent: 0,
+    opsTimeReductionSeconds: 0,
+    consumableDiscountPercent: 0,
+  };
+  if (!sectorsMap || !teamId) return result;
+
+  const bonuses = config?.districts?.bonuses || {};
+  const minThreshold = config?.districts?.minSectorsForSynergy ?? 3;
+  const totalByZone = {};
+  const ownedByZone = {};
+
+  for (const s of Object.values(sectorsMap)) {
+    const zone = s.zone || 'CENTRO_METRO';
+    totalByZone[zone] = (totalByZone[zone] || 0) + 1;
+    const owner = s.ownerTeamId !== undefined ? s.ownerTeamId : s.ownerId;
+    if (owner === teamId) {
+      ownedByZone[zone] = (ownedByZone[zone] || 0) + 1;
+    }
+  }
+
+  for (const [zone, meta] of Object.entries(bonuses)) {
+    const total = totalByZone[zone] || 0;
+    if (total === 0) continue;
+    const required = Math.min(minThreshold, total);
+    const owned = ownedByZone[zone] || 0;
+    const active = owned >= required;
+    const entry = {
+      zone,
+      label: meta.label,
+      shortLabel: meta.shortLabel || meta.label,
+      effect: meta.effect,
+      owned,
+      required,
+      total,
+      active,
+    };
+    result.byZone[zone] = entry;
+    if (active) {
+      result.activeZones.push(entry);
+      if (meta.hireDiscountPercent) result.hireDiscountPercent += meta.hireDiscountPercent;
+      if (meta.minerIncomeBonusPercent) result.minerIncomeBonusPercent += meta.minerIncomeBonusPercent;
+      if (meta.opsTimeReductionSeconds) result.opsTimeReductionSeconds += meta.opsTimeReductionSeconds;
+      if (meta.consumableDiscountPercent) result.consumableDiscountPercent += meta.consumableDiscountPercent;
+    }
+  }
+
+  return result;
+}
+
+export function isSectorFrontierForTeam({ sectorsMap, sectorId, teamId }) {
+  if (!sectorsMap || !sectorId || !teamId) return false;
+  const sector = sectorsMap[sectorId];
+  if (!sector || !Array.isArray(sector.neighbors)) return false;
+  return sector.neighbors.some((nbId) => {
+    const nb = sectorsMap[nbId];
+    if (!nb) return false;
+    const owner = nb.ownerTeamId !== undefined ? nb.ownerTeamId : nb.ownerId;
+    return owner === teamId;
+  });
 }
 
 export function getSquadPower(hunters, config) {

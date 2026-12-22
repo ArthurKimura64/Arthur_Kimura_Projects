@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useFocusTrap } from '../hooks/useFocusTrap.js';
 import { useMatchSession } from '../hooks/useMatchSession.js';
 import { MATCH_MODE, MATCH_STATUS, TEAM_STATUS } from '../engine/core/constants.js';
 import { formatClock } from '../engine/utils.js';
@@ -30,8 +31,10 @@ export default function TabletShell({
   humanCodename = 'Guilda',
   humanColor = '#62c370',
   initialRivalCount = null,
+  initialBotDifficulty = 'NORMAL',
   tutorialMode = false,
   onExitMatch = null,
+  onRematchOnline = null,
 } = {}) {
   const [tab, setTab] = useState('map');
   const [sysOpen, setSysOpen] = useState(false);
@@ -45,6 +48,10 @@ export default function TabletShell({
   const [hackTargetTeamId, setHackTargetTeamId] = useState(null);
   const [networkFilter, setNetworkFilter] = useState('all');
   const [toastMsg, setToastMsg] = useState(null);
+  const sysDialogRef = useRef(null);
+  const dossierDialogRef = useRef(null);
+  const radioDialogRef = useRef(null);
+  const gameOverDialogRef = useRef(null);
 
   const { ready, mode, paused, lastError, connectionState, pendingActions, view, edges, config, actions } = useMatchSession({
     externalAdapter,
@@ -52,6 +59,7 @@ export default function TabletShell({
     humanCodename,
     humanColor,
     initialRivalCount,
+    initialBotDifficulty,
   });
 
   useEffect(() => {
@@ -65,10 +73,14 @@ export default function TabletShell({
     return () => clearTimeout(id);
   }, [lastError]);
 
-  const handleFocusSectorOnMap = (sectorId) => {
+  const handleFocusSectorOnMap = useCallback((sectorId) => {
     setFocusSectorId(sectorId);
     setTab('map');
-  };
+  }, []);
+
+  const handleConsumeFocusSector = useCallback(() => {
+    setFocusSectorId(null);
+  }, []);
 
   const handleTargetRivalForHack = (teamId) => {
     setHackTargetTeamId(teamId);
@@ -77,11 +89,9 @@ export default function TabletShell({
     setTab('app');
   };
 
-  const closeAllOverlays = () => {
-    setSysOpen(false);
-    setInspectedOppId(null);
-    setMobileRadioOpen(false);
-  };
+  const closeSysMenu = useCallback(() => setSysOpen(false), []);
+  const closeDossier = useCallback(() => setInspectedOppId(null), []);
+  const closeMobileRadio = useCallback(() => setMobileRadioOpen(false), []);
 
   const openMobileRadio = () => {
     setSysOpen(false);
@@ -90,20 +100,36 @@ export default function TabletShell({
     if (view?.logs?.[0]?.id) setLastSeenLogId(view.logs[0].id);
   };
 
+  const isGameOver = view?.status === MATCH_STATUS.FINISHED;
+  const hasAnyOverlayOpen = Boolean(
+    view?.me?.activeModal || sysOpen || inspectedOppId || mobileRadioOpen || isGameOver
+  );
+
+  useFocusTrap(sysDialogRef, sysOpen && !view?.me?.activeModal && !isGameOver, {
+    onEscape: closeSysMenu,
+  });
+  useFocusTrap(dossierDialogRef, Boolean(inspectedOppId) && !view?.me?.activeModal && !isGameOver, {
+    onEscape: closeDossier,
+  });
+  useFocusTrap(radioDialogRef, mobileRadioOpen && !view?.me?.activeModal && !isGameOver, {
+    onEscape: closeMobileRadio,
+  });
+  useFocusTrap(gameOverDialogRef, isGameOver, {
+    initialFocus: 'first',
+  });
+
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') {
-        closeAllOverlays();
-        return;
-      }
-      if (view?.me?.activeModal) return;
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (hasAnyOverlayOpen) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
       const hit = DECK_APPS.find((a) => a.key === e.key);
       if (hit) setTab(hit.id);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [Boolean(view?.me?.activeModal)]);
+  }, [hasAnyOverlayOpen]);
 
   const handleTabListKeyDown = (e, currentIndex) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -131,6 +157,11 @@ export default function TabletShell({
   const iWon = view.winnerTeamId === me.teamId;
   const isSolo = mode === MATCH_MODE.SOLO;
   const rivalCount = Math.max(1, view.teamCount - 1);
+  const botDifficulty = view.botDifficulty || initialBotDifficulty || 'NORMAL';
+  const botDifficultyMeta = config.botDifficulty?.presets?.[botDifficulty] || {
+    label: 'Normal',
+    shortLabel: 'NORM',
+  };
 
   const anyExtracting =
     me.status === TEAM_STATUS.EXTRACTING || opponents.some((o) => o.status === TEAM_STATUS.EXTRACTING);
@@ -175,6 +206,26 @@ export default function TabletShell({
             <span className="px-1.5 py-0.5 bg-[#141814] border border-[#2a3129] text-[9.5px] text-[#9ca698]">
               {connectionLabel}
             </span>
+            {isSolo && (
+              <button
+                type="button"
+                title={`Dificuldade da IA: ${botDifficultyMeta.label} — clique para alterar`}
+                onClick={() => {
+                  setInspectedOppId(null);
+                  setMobileRadioOpen(false);
+                  setSysOpen(true);
+                }}
+                className={`px-1.5 py-0.5 border text-[9.5px] font-bold cursor-pointer touch-manipulation ${
+                  botDifficulty === 'VETERAN'
+                    ? 'bg-[#2a1110] border-[#de5246]/70 text-[#f2958d] hover:border-[#de5246]'
+                    : botDifficulty === 'HARD'
+                    ? 'bg-[#261d0b] border-[#eab042]/70 text-[#f5c45e] hover:border-[#eab042]'
+                    : 'bg-[#141814] border-[#2a3129] text-[#9ca698] hover:border-[#eab042] hover:text-[#eab042]'
+                }`}
+              >
+                IA:{botDifficultyMeta.shortLabel}
+              </button>
+            )}
             {!isSolo && pendingActions > 0 && (
               <span
                 role="status"
@@ -310,6 +361,7 @@ export default function TabletShell({
           onClick={() => setSysOpen(false)}
         >
           <section
+            ref={sysDialogRef}
             id="merc-system-menu"
             role="dialog"
             aria-modal="true"
@@ -339,7 +391,7 @@ export default function TabletShell({
                         type="button"
                         aria-pressed={rivalCount === n}
                         onClick={() => {
-                          actions.reset({ rivalCount: n });
+                          actions.reset({ rivalCount: n, botDifficulty });
                           setSysOpen(false);
                         }}
                         className={`min-h-[40px] sm:min-h-[32px] text-xs font-bold border cursor-pointer touch-manipulation ${
@@ -349,6 +401,35 @@ export default function TabletShell({
                         }`}
                       >
                         {n}R
+                      </button>
+                    ))}
+                  </div>
+                </li>
+              )}
+
+              {isSolo && (
+                <li className="space-y-1.5">
+                  <span className="block text-[10px] text-[#9ca698]">DIFICULDADE DA IA (AO VIVO)</span>
+                  <div role="group" aria-label="Dificuldade da IA" className="grid grid-cols-3 gap-1.5">
+                    {[
+                      ['NORMAL', 'NORM'],
+                      ['HARD', 'DIF'],
+                      ['VETERAN', 'VET'],
+                    ].map(([id, lbl]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={botDifficulty === id}
+                        onClick={() => actions.setBotDifficulty?.(id)}
+                        className={`min-h-[38px] sm:min-h-[30px] text-[10.5px] font-bold border cursor-pointer touch-manipulation ${
+                          botDifficulty === id
+                            ? id === 'VETERAN'
+                              ? 'bg-[#de5246] border-[#de5246] text-[#090b09]'
+                              : 'bg-[#eab042] border-[#eab042] text-[#090b09]'
+                            : 'bg-[#111411] border-[#2c332b] text-[#b4bdb0] hover:border-[#eab042]'
+                        }`}
+                      >
+                        {lbl}
                       </button>
                     ))}
                   </div>
@@ -390,7 +471,7 @@ export default function TabletShell({
                   <button
                     type="button"
                     onClick={() => {
-                      actions.reset({ rivalCount });
+                      actions.reset({ rivalCount, botDifficulty });
                       setSysOpen(false);
                     }}
                     className="w-full min-h-[44px] sm:min-h-[34px] border border-[#5c2824] bg-[#211010] hover:bg-[#de5246] hover:text-[#090b09] text-xs font-bold text-[#f2958d] cursor-pointer touch-manipulation"
@@ -432,6 +513,7 @@ export default function TabletShell({
           onClick={() => setInspectedOppId(null)}
         >
           <dialog
+            ref={dossierDialogRef}
             open
             id="rival-dossier-dialog"
             aria-modal="true"
@@ -513,12 +595,14 @@ export default function TabletShell({
               <div>
                 <dt className="text-[9.5px] text-[#8d9689]">EQUIPE</dt>
                 <dd className="text-[#ece6d8] font-bold tabular-nums">{inspectedOpp.rosterTotal} total</dd>
-                <dd className="text-[9.5px] text-[#a6afa2]">{inspectedOpp.idleCount} liv.</dd>
+                <dd className="text-[9.5px] text-[#e86b61]">{inspectedOpp.injuredCount} fer.</dd>
               </div>
               <div>
                 <dt className="text-[9.5px] text-[#8d9689]">FIREWALL</dt>
                 <dd className="text-[#53b0be] font-bold">NÍV.{inspectedOpp.firewallLevel}</dd>
-                <dd className="text-[9.5px] text-[#e86b61]">{inspectedOpp.injuredCount} fer.</dd>
+                <dd className="text-[9.5px] text-[#a6afa2] tabular-nums">
+                  {inspectedOpp.lockdownRemaining > 0 ? `LOCK ${inspectedOpp.lockdownRemaining}s` : 'ATIVO'}
+                </dd>
               </div>
             </dl>
 
@@ -540,6 +624,7 @@ export default function TabletShell({
           onClick={() => setMobileRadioOpen(false)}
         >
           <dialog
+            ref={radioDialogRef}
             open
             id="mobile-radio-dialog"
             aria-modal="true"
@@ -610,14 +695,15 @@ export default function TabletShell({
         />
       )}
 
-      {/* 2. ÁREA DE TRABALHO PRINCIPAL (TABPANEL SEMÂNTICO VINCULADO À ABA ATIVA) */}
-      <div
-        id={`deck-panel-${tab}`}
-        role="tabpanel"
-        aria-labelledby={`deck-tab-${tab}`}
-        className={`${ui.scrollThin} flex-1 min-h-0 p-2 sm:p-2.5 overflow-y-auto`}
-      >
-        {tab === 'map' && (
+      {/* 2. ÁREA DE TRABALHO PRINCIPAL (ABAS MANTIDAS MONTADAS P/ PRESERVAR ZOOM, SELEÇÃO E FILTROS) */}
+      <div className="flex-1 min-h-0 flex flex-col">
+        <div
+          id="deck-panel-map"
+          role="tabpanel"
+          aria-labelledby="deck-tab-map"
+          hidden={tab !== 'map'}
+          className={tab === 'map' ? `${ui.scrollThin} flex-1 min-h-0 p-2 sm:p-2.5 overflow-y-auto` : 'hidden'}
+        >
           <MapTab
             view={view}
             edges={edges}
@@ -625,10 +711,19 @@ export default function TabletShell({
             sendAction={actions.sendAction}
             onOpenTab={setTab}
             focusSectorId={focusSectorId}
-            onConsumeFocusSector={() => setFocusSectorId(null)}
+            onConsumeFocusSector={handleConsumeFocusSector}
+            isActive={tab === 'map'}
+            overlayOpen={hasAnyOverlayOpen}
           />
-        )}
-        {tab === 'app' && (
+        </div>
+
+        <div
+          id="deck-panel-app"
+          role="tabpanel"
+          aria-labelledby="deck-tab-app"
+          hidden={tab !== 'app'}
+          className={tab === 'app' ? `${ui.scrollThin} flex-1 min-h-0 p-2 sm:p-2.5 overflow-y-auto` : 'hidden'}
+        >
           <HuntersAppTab
             view={view}
             config={config}
@@ -638,9 +733,24 @@ export default function TabletShell({
             onSelectHackTarget={setHackTargetTeamId}
             filter={networkFilter}
             onChangeFilter={setNetworkFilter}
+            isActive={tab === 'app'}
           />
-        )}
-        {tab === 'equip' && <EquipmentTab view={view} config={config} sendAction={actions.sendAction} />}
+        </div>
+
+        <div
+          id="deck-panel-equip"
+          role="tabpanel"
+          aria-labelledby="deck-tab-equip"
+          hidden={tab !== 'equip'}
+          className={tab === 'equip' ? `${ui.scrollThin} flex-1 min-h-0 p-2 sm:p-2.5 overflow-y-auto` : 'hidden'}
+        >
+          <EquipmentTab
+            view={view}
+            config={config}
+            sendAction={actions.sendAction}
+            isActive={tab === 'equip'}
+          />
+        </div>
       </div>
 
       {/* 3. BARRA DE TAREFAS INFERIOR (1 LINHA LIMPA NO MOBILE/TABLET + TASKBAR COMPLETA NO DESKTOP) */}
@@ -760,42 +870,147 @@ export default function TabletShell({
 
       <MinigameModal
         modal={me.activeModal}
+        lastModalResult={me.lastModalResult || null}
         autoPurgeCount={me.inventory.auto_purge}
         sendAction={actions.sendAction}
       />
 
       {gameOver && (
-        <div className="fixed inset-0 z-50 bg-[#050605]/90 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#050605]/90 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
           <dialog
+            ref={gameOverDialogRef}
             open
             aria-modal="true"
             aria-labelledby="gameover-title"
-            className={`${ui.bracketBox} relative m-0 max-w-md w-full text-[#ece6d8] p-6 text-center space-y-4`}
+            className={`${ui.bracketBox} relative m-0 max-w-3xl w-full max-h-[90dvh] flex flex-col text-[#ece6d8] overflow-hidden shadow-2xl`}
           >
-            <h2
-              id="gameover-title"
-              className={`text-2xl font-mono font-black tracking-wider ${iWon ? 'text-[#62c370]' : 'text-[#de5246]'}`}
-            >
-              {iWon ? 'CONTRATO CONCLUÍDO' : `${(view.winnerCodename || 'RIVAL').toUpperCase()} VENCEU`}
-            </h2>
-            <p className="text-sm text-[#c5c0b4]">{view.objective.text}</p>
-            {isSolo ? (
-              <button
-                type="button"
-                onClick={() => actions.reset({ rivalCount })}
-                className={`${ui.cutBtn} w-full min-h-[44px] py-2.5 bg-[#eab042] hover:bg-[#f5c45e] text-[#090b09] font-mono font-black text-xs uppercase tracking-wider cursor-pointer`}
+            <header className="px-4 sm:px-6 pt-5 pb-3 border-b border-[#252b24] text-center space-y-1 shrink-0">
+              <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#959f90]">
+                RELATÓRIO FINAL // DURAÇÃO <time className="tabular-nums">{formatClock(view.elapsed)}</time>
+              </p>
+              <h2
+                id="gameover-title"
+                className={`text-xl sm:text-2xl font-mono font-black tracking-wider ${iWon ? 'text-[#62c370]' : 'text-[#de5246]'}`}
               >
-                INICIAR NOVA CAÇADA
-              </button>
-            ) : onExitMatch ? (
-              <button
-                type="button"
-                onClick={onExitMatch}
-                className={`${ui.cutBtn} w-full min-h-[44px] py-2.5 bg-[#eab042] hover:bg-[#f5c45e] text-[#090b09] font-mono font-black text-xs uppercase tracking-wider cursor-pointer`}
-              >
-                VOLTAR AO LOBBY
-              </button>
-            ) : null}
+                {iWon ? 'CONTRATO CONCLUÍDO' : `${(view.winnerCodename || 'RIVAL').toUpperCase()} VENCEU`}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#c5c0b4]">{view.objective.text}</p>
+            </header>
+
+            <div className={`${ui.scrollThin} flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4`}>
+              {Array.isArray(view.scoreboard) && view.scoreboard.length > 0 && (
+                <div className="overflow-x-auto border border-[#252b24] bg-[#0b0e0b]">
+                  <table className="w-full text-left font-mono text-[11px] border-collapse">
+                    <caption className="sr-only">Placar final da partida</caption>
+                    <thead className="bg-[#111511] text-[9.5px] uppercase text-[#9ca698] border-b border-[#252b24]">
+                      <tr>
+                        <th className="py-2 px-2.5">#</th>
+                        <th className="py-2 px-2.5">Guilda</th>
+                        <th className="py-2 px-2 text-right">Prog.</th>
+                        <th className="py-2 px-2 text-right">Set.</th>
+                        <th className="py-2 px-2 text-right">Conq.</th>
+                        <th className="py-2 px-2 text-right">Hacks</th>
+                        <th className="py-2 px-2 text-right">Minigames</th>
+                        <th className="py-2 px-2.5 text-right">Caixa</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1e241e]">
+                      {view.scoreboard.map((row, idx) => {
+                        const isMe = row.teamId === me.teamId;
+                        const st = row.stats || {};
+                        return (
+                          <tr
+                            key={row.teamId}
+                            className={
+                              row.isWinner
+                                ? 'bg-[#112214] text-[#ece6d8]'
+                                : isMe
+                                ? 'bg-[#191811] text-[#ece6d8]'
+                                : 'text-[#b4bdb0]'
+                            }
+                          >
+                            <td className="py-2 px-2.5 font-black tabular-nums">{idx + 1}</td>
+                            <td className="py-2 px-2.5 whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1.5 font-bold">
+                                <span aria-hidden="true" className="w-2 h-2 inline-block shrink-0" style={{ backgroundColor: row.color }} />
+                                <span>{row.codename}</span>
+                                {isMe && <span className="text-[9px] text-[#eab042]">(VOCÊ)</span>}
+                                {row.isBot && <span className="text-[9px] text-[#8b9687]">BOT</span>}
+                              </span>
+                            </td>
+                            <td className="py-2 px-2 text-right font-black text-[#eab042] tabular-nums">{row.progressPercent}%</td>
+                            <td className="py-2 px-2 text-right tabular-nums">{row.ownedCount}</td>
+                            <td className="py-2 px-2 text-right tabular-nums">{st.sectorsConquered || 0}</td>
+                            <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">
+                              <span className="text-[#f2958d]">{st.hacksLanded || 0}</span>
+                              <span className="text-[#788274]">/</span>
+                              <span className="text-[#62c370]">{st.hacksBlocked || 0}</span>
+                            </td>
+                            <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">
+                              {row.isBot ? '—' : `${st.minigamesWon || 0}V/${st.minigamesLost || 0}D`}
+                            </td>
+                            <td className="py-2 px-2.5 text-right font-bold text-[#62c370] tabular-nums">${row.credits}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {me.stats && (
+                <dl aria-label="Resumo pessoal da operação" className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
+                  <div className="bg-[#0c0f0c] border border-[#252b24] p-2.5 text-center">
+                    <dt className="text-[9.5px] text-[#8d9689] uppercase">Capturas Neutras</dt>
+                    <dd className="text-base font-black text-[#ece6d8] tabular-nums mt-0.5">{me.stats.sectorsCaptured || 0}</dd>
+                  </div>
+                  <div className="bg-[#0c0f0c] border border-[#252b24] p-2.5 text-center">
+                    <dt className="text-[9.5px] text-[#8d9689] uppercase">Conquistas</dt>
+                    <dd className="text-base font-black text-[#eab042] tabular-nums mt-0.5">{me.stats.sectorsConquered || 0}</dd>
+                  </div>
+                  <div className="bg-[#0c0f0c] border border-[#252b24] p-2.5 text-center">
+                    <dt className="text-[9.5px] text-[#8d9689] uppercase">Contratos Entregues</dt>
+                    <dd className="text-base font-black text-[#62c370] tabular-nums mt-0.5">{me.stats.contractsClaimed || 0}</dd>
+                  </div>
+                  <div className="bg-[#0c0f0c] border border-[#252b24] p-2.5 text-center">
+                    <dt className="text-[9.5px] text-[#8d9689] uppercase">Purges / Bloqueios</dt>
+                    <dd className="text-base font-black text-[#53b0be] tabular-nums mt-0.5">
+                      {me.stats.autoPurgesUsed || 0} / {me.stats.hacksBlocked || 0}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+            </div>
+
+            <footer className="px-4 sm:px-6 py-3.5 border-t border-[#252b24] bg-[#0c0e0c] flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+              {isSolo ? (
+                <button
+                  type="button"
+                  onClick={() => actions.reset({ rivalCount, botDifficulty })}
+                  className={`${ui.cutBtn} flex-1 min-h-[44px] py-2.5 bg-[#62c370] hover:bg-[#77d484] text-[#090b09] font-mono font-black text-xs uppercase tracking-wider cursor-pointer`}
+                >
+                  REVANCHE RÁPIDA ({rivalCount}R • {botDifficultyMeta.shortLabel})
+                </button>
+              ) : onRematchOnline ? (
+                <button
+                  type="button"
+                  onClick={onRematchOnline}
+                  className={`${ui.cutBtn} flex-1 min-h-[44px] py-2.5 bg-[#62c370] hover:bg-[#77d484] text-[#090b09] font-mono font-black text-xs uppercase tracking-wider cursor-pointer`}
+                >
+                  NOVA SALA (REVANCHE)
+                </button>
+              ) : null}
+
+              {onExitMatch && (
+                <button
+                  type="button"
+                  onClick={onExitMatch}
+                  className={`${ui.cutBtn} flex-1 min-h-[44px] py-2.5 bg-[#eab042] hover:bg-[#f5c45e] text-[#090b09] font-mono font-black text-xs uppercase tracking-wider cursor-pointer`}
+                >
+                  VOLTAR AO LOBBY
+                </button>
+              )}
+            </footer>
           </dialog>
         </div>
       )}

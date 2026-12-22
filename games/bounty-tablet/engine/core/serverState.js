@@ -7,11 +7,13 @@ import {
 } from '../utils.js';
 import {
   MATCH_MODE,
+  BOT_DIFFICULTY,
   MATCH_STATUS,
   TEAM_STATUS,
   HUNTER_STATUS,
   LOG_SCOPE,
 } from './constants.js';
+import { createEmptyTeamStats } from './selectors.js';
 import { populateInitialRequests } from './requestSystem.js';
 
 export * from './selectors.js';
@@ -80,16 +82,24 @@ export function createTeam({
       breach_charge: 0,
       auto_purge: 0,
     },
+    consumablePurchases: {
+      medkit: 0,
+      sector_shield: 0,
+      breach_charge: 0,
+      auto_purge: 0,
+    },
     lockdownUntil: 0,
 
     activeModal: null,
+    lastModalResult: null,
+    lastMinigameMode: null,
+    stats: createEmptyTeamStats(),
 
     botMemory: isBot
       ? {
           decisionTick: decisionOffset,
           siegeCooldown: graceSeconds,
           hackCooldown: graceSeconds,
-          attackCooldown: graceSeconds,
           promoteCooldown: 16 + decisionOffset * 4,
         }
       : null,
@@ -172,9 +182,19 @@ export function createHackerOffer({ config, world, offerId, forcedRank = null, i
   };
 }
 
+export function normalizeBotDifficulty(raw, config = null) {
+  const upper = String(raw || '').toUpperCase();
+  if (upper === BOT_DIFFICULTY.VETERAN || upper === BOT_DIFFICULTY.HARD || upper === BOT_DIFFICULTY.NORMAL) {
+    return upper;
+  }
+  const fallback = String(config?.botDifficulty?.default || BOT_DIFFICULTY.NORMAL).toUpperCase();
+  return BOT_DIFFICULTY[fallback] || BOT_DIFFICULTY.NORMAL;
+}
+
 export function createServerState({
   matchId = 'local_match',
   mode = MATCH_MODE.SOLO,
+  botDifficulty = null,
   participants,
   config,
   world,
@@ -208,12 +228,19 @@ export function createServerState({
   const sectorIds = Object.keys(sectors);
   const treasureSectorId = pick(sectorIds);
 
+  const safeBotDifficulty = normalizeBotDifficulty(botDifficulty, config);
+  const diffPreset = config?.botDifficulty?.presets?.[safeBotDifficulty] || null;
+  const graceMult = diffPreset?.graceMultiplier ?? 1;
+
   const teams = {};
   const teamOrder = [];
 
   boundedParticipants.forEach((p, idx) => {
     const n1 = world.hunterNames[(idx * 2) % world.hunterNames.length];
     const n2 = world.hunterNames[(idx * 2 + 1) % world.hunterNames.length];
+    const effectiveGrace = p.isBot
+      ? Math.max(8, Math.round((p.graceSeconds ?? 24) * graceMult))
+      : (p.graceSeconds ?? 24);
     teams[p.teamId] = createTeam({
       teamId: p.teamId,
       userId: p.userId ?? null,
@@ -223,7 +250,7 @@ export function createServerState({
       color: p.color || DEFAULT_HUMAN_COLOR,
       initialCredits: p.initialCredits ?? config.match.initialCredits,
       starterNames: [n1, n2],
-      graceSeconds: p.graceSeconds ?? 24,
+      graceSeconds: effectiveGrace,
       decisionOffset: idx,
     });
     teamOrder.push(p.teamId);
@@ -241,6 +268,7 @@ export function createServerState({
   const initialState = {
     matchId,
     mode,
+    botDifficulty: safeBotDifficulty,
     version: 1,
     status: MATCH_STATUS.RUNNING,
     winnerTeamId: null,
@@ -252,6 +280,7 @@ export function createServerState({
     sectors,
     treasureSectorId,
     treasureRevealedToAll: false,
+    pioneerTeamId: null,
 
     activeTasks: [],
     activeSieges: [],

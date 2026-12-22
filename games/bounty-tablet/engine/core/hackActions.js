@@ -8,12 +8,13 @@ import {
 import {
   appendScopedLog,
   updateTeam,
+  incrementTeamStats,
   getTeam,
   getTeamFirewallLevel,
   getTeamLockdownDuration,
   isTeamInLockdown,
 } from './selectors.js';
-import { markRetaliationCompleted } from './requestSystem.js';
+import { markRetaliationCompleted, markDefenseCompleted } from './requestSystem.js';
 import {
   createTwoAxisHackerModal,
   evaluateModalAnswer,
@@ -144,15 +145,39 @@ export function resolveHackOutcome({ state, hackId, hackSucceeded, blockedBy = '
   const nextLockdownUntil = state.elapsed + lockdownSeconds;
 
   if (!hackSucceeded) {
+    const defModalId = target.activeModal?.hackId === hack.id ? target.activeModal.id : null;
+    const isPurged = blockedBy === 'AUTO-PURGE';
+    const isMinigameWin = blockedBy === 'MINIGAME' && hack.isHumanTarget;
     let next = updateTeam(state, target.teamId, (t) => ({
       ...t,
       lockdownUntil: nextLockdownUntil,
+      stats: incrementTeamStats(t, {
+        hacksBlocked: 1,
+        autoPurgesUsed: isPurged ? 1 : 0,
+        minigamesWon: isMinigameWin ? 1 : 0,
+      }),
+      lastModalResult: defModalId
+        ? {
+            modalId: defModalId,
+            kind: 'HACKER_DEFENSE',
+            outcome: isPurged ? 'PURGED' : 'SOLVED',
+            hackerRank: hack.hackerOffer.rank,
+            ts: state.elapsed,
+          }
+        : t.lastModalResult,
       activeModal: t.activeModal?.hackId === hack.id ? null : t.activeModal,
     }));
+
+    const updatedDefRequests = markDefenseCompleted({
+      requests: next.requests,
+      defenderTeamId: target.teamId,
+      elapsed: next.elapsed,
+    });
 
     next = {
       ...next,
       activeHacks: remainingHacks,
+      requests: updatedDefRequests,
       ...appendScopedLog({
         state: next,
         message: `${target.codename} bloqueou ${hack.hackerOffer.codename} [${hack.hackerOffer.rank}] de ${attacker.codename} (${blockedBy}) • Lockdown ${lockdownSeconds}s.`,
@@ -172,18 +197,30 @@ export function resolveHackOutcome({ state, hackId, hackSucceeded, blockedBy = '
     config,
   });
 
+  const defFailModalId = updatedTarget.activeModal?.hackId === hack.id ? updatedTarget.activeModal.id : null;
   let next = updateTeam(state, target.teamId, () => ({
     ...updatedTarget,
     lockdownUntil: nextLockdownUntil,
+    stats: incrementTeamStats(updatedTarget, {
+      minigamesLost: hack.isHumanTarget ? 1 : 0,
+    }),
+    lastModalResult: defFailModalId
+      ? {
+          modalId: defFailModalId,
+          kind: 'HACKER_DEFENSE',
+          outcome: 'FAILED',
+          hackerRank: hack.hackerOffer.rank,
+          ts: state.elapsed,
+        }
+      : updatedTarget.lastModalResult,
     activeModal: updatedTarget.activeModal?.hackId === hack.id ? null : updatedTarget.activeModal,
   }));
 
-  if (stolen > 0) {
-    next = updateTeam(next, attacker.teamId, (t) => ({
-      ...t,
-      credits: t.credits + stolen,
-    }));
-  }
+  next = updateTeam(next, attacker.teamId, (t) => ({
+    ...t,
+    credits: t.credits + stolen,
+    stats: incrementTeamStats(t, { hacksLanded: 1 }),
+  }));
 
   const updatedRequests = markRetaliationCompleted({
     requests: next.requests,
@@ -220,7 +257,25 @@ export function resolveBotHackDefense({ state, hackId, config }) {
   // Bot respeita exatamente a regra do Purge Seletivo (apenas Rank C/B/A — nunca bloqueia Rank S / EMP!)
   const allowedRanks = config.pvp?.autoPurgeAllowedRanks || ['C', 'B', 'A'];
   const isEmp = Boolean(hack.hackerOffer.isEmergencyEmp || hack.hackerOffer.op?.type === 'EMP');
-  if (!isEmp && hack.hackerOffer.rank === 'A' && allowedRanks.includes(hack.hackerOffer.rank) && (target.inventory.auto_purge || 0) > 0) {
+  const hasDefenseStandBounty = (state.requests || []).some(
+    (r) =>
+      r.kind === 'DEFENSE_STAND' &&
+      r.expiresIn > 0 &&
+      !(r.completedByTeamIds || []).includes(target.teamId)
+  );
+  const savingForExtraction =
+    target.treasureLocked &&
+    (target.completedPreps.length >= config.treasure.prepTasks.length || target.credits >= 240);
+  const shouldUsePurge =
+    hack.hackerOffer.rank === 'A' ||
+    (hack.hackerOffer.rank === 'B' &&
+      hack.hackerOffer.op?.type === 'SPOOF' &&
+      (target.completedPreps.length > 0 || target.treasureFound)) ||
+    (hack.hackerOffer.rank === 'B' &&
+      hack.hackerOffer.op?.type === 'SIPHON' &&
+      savingForExtraction) ||
+    (hack.hackerOffer.rank === 'B' && hasDefenseStandBounty);
+  if (!isEmp && shouldUsePurge && allowedRanks.includes(hack.hackerOffer.rank) && (target.inventory.auto_purge || 0) > 0) {
     const afterPurge = updateTeam(state, target.teamId, (t) => ({
       ...t,
       inventory: { ...t.inventory, auto_purge: t.inventory.auto_purge - 1 },
@@ -304,6 +359,7 @@ function handleHireHackerOffer({ state, actorTeamId, payload, config }) {
       attackerCodename: attacker.codename,
       hackerOffer: offer,
       firewallLevel: targetFw,
+      excludeMode: target.lastMinigameMode || null,
       config,
       forcedMode: payload?.forcedMode || null,
     });
@@ -311,6 +367,7 @@ function handleHireHackerOffer({ state, actorTeamId, payload, config }) {
     next = updateTeam(next, targetTeamId, (t) => ({
       ...t,
       activeModal: modal,
+      lastMinigameMode: modal.mode,
     }));
   } else {
     const base = config.pvp?.botHackBaseSeconds ?? 5;
@@ -361,9 +418,15 @@ function handleModalAnswer({ state, actorTeamId, payload, config }) {
 
   let curModal = modal;
   let finalOutcome = 'IGNORED';
+  const nowMs = Date.now();
 
   for (const val of values) {
-    const evalRes = evaluateModalAnswer({ modal: curModal, value: val });
+    const evalRes = evaluateModalAnswer({
+      modal: curModal,
+      value: val,
+      nowMs,
+      strictSliderTiming: true,
+    });
     if (evalRes.outcome === 'IGNORED') continue;
     curModal = evalRes.modal;
     finalOutcome = evalRes.outcome;

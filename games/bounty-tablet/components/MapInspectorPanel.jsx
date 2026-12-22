@@ -6,53 +6,74 @@ import {
   SCAN_STATUS,
   TASK_TYPE,
 } from '../engine/core/constants.js';
+import { memo } from 'react';
 import ui from './fieldDeck.module.css';
 
-export default function MapInspectorPanel({
-  view,
-  config,
-  sector,
-  tierInfo,
-  tierColor,
-  zoneLabel,
-  ownerColor,
-  ownerLabel,
-  clues,
-  suspectList,
-  treasureSector,
-  ownsTreasure,
-  allPrepsDone,
-  vaultStep,
-  isRecovering,
-  isNeutral,
-  isEnemySector,
-  isMySector,
-  idleHunters,
-  injuredHunters,
-  stationedHere,
-  selectedSquad,
-  selectedPower,
-  chosenHunters,
-  firstIdle,
-  siegePreview,
-  incomingSiegeHere,
-  myTasks,
-  contractsOnSelected,
-  neighborObjects,
-  reasons,
-  primaryOwnAction,
-  sendAction,
-  selectSector,
-  toggleHunter,
-  applyAutoSelect,
-  clearSelection,
-  onOpenTab,
+function MapInspectorPanel({
+  context,
+  vault,
+  sectorInfo,
+  squad,
+  handlers,
   onCloseMobile = null,
 }) {
-  const { me } = view;
+  const {
+    me,
+    config,
+    isRecovering,
+    myTasks,
+    contractsOnSelected,
+    neighborObjects,
+    reasons,
+    primaryOwnAction,
+    districtSynergies = null,
+  } = context;
+  const {
+    clues,
+    suspectList,
+    treasureSector,
+    ownsTreasure,
+    allPrepsDone,
+    vaultStep,
+  } = vault;
+  const {
+    sector,
+    tierInfo,
+    tierColor,
+    zoneLabel,
+    isNeutral,
+    isEnemySector,
+    isMySector,
+    isFrontier = false,
+    siegePreview,
+    incomingSiegeHere,
+    activeSiegesHere = [],
+    mySiegeHere = null,
+    ownerColor,
+    ownerLabel,
+  } = sectorInfo;
+  const {
+    idleHunters,
+    injuredHunters,
+    stationedHere,
+    selectedSquad,
+    selectedPower,
+    chosenHunters,
+    firstIdle,
+  } = squad;
+  const {
+    sendAction,
+    selectSector,
+    toggleHunter,
+    applyAutoSelect,
+    clearSelection,
+    onOpenTab,
+  } = handlers;
   const neutralCost = config.territory.neutralCaptureCost;
   const siegeCost = config.territory.rivalInvasionCost;
   const scanCost = config.territory.scanCost;
+  const lockCost = me.lockCost ?? config.treasure.lockCost;
+  const activeSynergies = districtSynergies?.activeZones || [];
 
   const myTaskHere = myTasks.find((t) => t.sectorId === sector.id);
   const taskProgressPct = myTaskHere
@@ -64,7 +85,17 @@ export default function MapInspectorPanel({
       {/* 01 // OPERAÇÃO TESOURO MAIOR (Stepper 4 passos semântico) */}
       <section aria-labelledby="vault-op-heading" className="p-3 space-y-2 bg-[#0c0f0c]">
         <header className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.14em]">
-          <h2 id="vault-op-heading" className="text-[#eab042] font-bold">TESOURO MAIOR</h2>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h2 id="vault-op-heading" className="text-[#eab042] font-bold">TESOURO MAIOR</h2>
+            {me.isPioneer && (
+              <span
+                title={`Bônus de Pioneiro: -$${config.treasure?.pioneerLockDiscount ?? 60} ao travar o cofre`}
+                className="px-1 py-0.5 bg-[#132416] border border-[#62c370] text-[#7cd489] text-[8.5px] font-black shrink-0"
+              >
+                ★ PIONEIRO
+              </span>
+            )}
+          </div>
           {treasureSector && (
             <button
               type="button"
@@ -132,15 +163,15 @@ export default function MapInspectorPanel({
         {me.treasureFound && !me.treasureLocked && (
           <button
             type="button"
-            disabled={isRecovering || !ownsTreasure || me.credits < config.treasure.lockCost}
+            disabled={isRecovering || !ownsTreasure || me.credits < lockCost}
             onClick={() => sendAction(ACTION_TYPES.LOCK_TREASURE)}
             className={`${ui.cutBtn} w-full min-h-[44px] lg:min-h-[36px] py-2 text-xs font-mono font-black uppercase bg-[#de5246] hover:bg-[#eb6357] disabled:bg-[#1e231e] disabled:text-[#7c8778] text-[#090b09] cursor-pointer disabled:cursor-not-allowed`}
           >
             {!ownsTreasure
               ? `CONTROLE ${treasureSector?.name?.toUpperCase()} P/ TRAVAR`
-              : me.credits < config.treasure.lockCost
-              ? `TRAVAR COFRE ($${config.treasure.lockCost} • FALTA $${config.treasure.lockCost - me.credits})`
-              : `TRAVAR COFRE ($${config.treasure.lockCost})`}
+              : me.credits < lockCost
+              ? `TRAVAR COFRE ($${lockCost} • FALTA $${lockCost - me.credits})`
+              : `TRAVAR COFRE ($${lockCost}${me.isPioneer ? ' • PIONEIRO' : ''})`}
           </button>
         )}
 
@@ -256,20 +287,73 @@ export default function MapInspectorPanel({
             </p>
           )}
 
-          {incomingSiegeHere && (
-            <div role="alert" className="bg-[#2a1110] border border-[#de5246] px-2.5 py-2 text-[11px] font-mono text-[#f2958d] space-y-1">
+          {activeSiegesHere.length > 0 && (
+            <div
+              role={incomingSiegeHere ? 'alert' : 'status'}
+              className={`border px-2.5 py-2 text-[11px] font-mono space-y-1.5 ${
+                incomingSiegeHere
+                  ? 'bg-[#2a1110] border-[#de5246] text-[#f2958d]'
+                  : 'bg-[#22160d] border-[#d97f42] text-[#f0a56b]'
+              }`}
+            >
               <div className="font-black flex items-center justify-between gap-2">
-                <span>! CERCO DE {incomingSiegeHere.attackerCodename.toUpperCase()}</span>
-                <time className="tabular-nums">{incomingSiegeHere.remaining}s</time>
+                <span>
+                  {activeSiegesHere.length >= 2
+                    ? `⚔ DISPUTA MÚLTIPLA (${activeSiegesHere.length} INVASORES)`
+                    : incomingSiegeHere
+                    ? `! CERCO DE ${incomingSiegeHere.attackerCodename.toUpperCase()}`
+                    : `⚔ CERCO EM CURSO`}
+                </span>
+                <span className="text-[10px] text-[#ece6d8] tabular-nums">DEF P{sector.garrisonPower}</span>
               </div>
-              <progress
-                value={incomingSiegeHere.totalSeconds - incomingSiegeHere.remaining}
-                max={Math.max(1, incomingSiegeHere.totalSeconds)}
-                aria-label={`Cerco em andamento: restam ${incomingSiegeHere.remaining} segundos`}
-                className="sr-only"
-              />
-              <p className="text-[10.5px] text-[#e0bfbc]">
-                P{incomingSiegeHere.attackerPower} vs sua guarnição P{incomingSiegeHere.defenderPower}. Reforce a guarnição ou promova agora!
+
+              <ul className="space-y-1">
+                {[...activeSiegesHere]
+                  .sort((a, b) => a.remaining - b.remaining)
+                  .map((sg) => {
+                    const isMineAtk = sg.attackerTeamId === me.teamId;
+                    const sgPct = Math.round(
+                      ((sg.totalSeconds - sg.remaining) / Math.max(1, sg.totalSeconds)) * 100
+                    );
+                    return (
+                      <li key={sg.id} className="bg-[#120b0b]/90 border border-[#3d2220] px-2 py-1 space-y-1">
+                        <div className="flex items-center justify-between gap-1.5 text-[10px]">
+                          <span className="flex items-center gap-1.5 min-w-0 font-bold text-[#ece6d8]">
+                            <span
+                              aria-hidden="true"
+                              className="w-2 h-2 inline-block shrink-0"
+                              style={{ backgroundColor: sg.attackerColor || '#de5246' }}
+                            />
+                            <span className="truncate">
+                              {sg.attackerCodename.toUpperCase()}
+                              {isMineAtk ? ' (VOCÊ)' : ''}
+                            </span>
+                            <span className="text-[#eab042] shrink-0">P{sg.attackerPower}</span>
+                            {(sg.reclashCount || 0) > 0 && (
+                              <span className="px-1 bg-[#d97f42] text-[#090b09] text-[8.5px] font-black shrink-0">
+                                DESEMPATE
+                              </span>
+                            )}
+                          </span>
+                          <time className="font-black text-[#f2958d] tabular-nums shrink-0">{sg.remaining}s</time>
+                        </div>
+                        <div aria-hidden="true" className="w-full h-1 bg-[#1e1515]">
+                          <div
+                            className="h-full bg-[#de5246]"
+                            style={{ width: `${Math.max(8, sgPct)}%` }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+              </ul>
+
+              <p className="text-[10px] text-[#e0bfbc]">
+                {incomingSiegeHere
+                  ? `Reforce até ${config.match.maxSectorGarrison}/${config.match.maxSectorGarrison} ou promova agora para dificultar a Trava!`
+                  : mySiegeHere
+                  ? 'Modelo B: se outro invasor assumir antes com guarnição mais forte, entra em Desempate.'
+                  : 'Disputa aberta: você também pode entrar no cerco simultaneamente.'}
               </p>
             </div>
           )}
@@ -277,21 +361,30 @@ export default function MapInspectorPanel({
 
         {/* CONTEXTO A: NEUTRO */}
         {isNeutral && (
-          <button
-            type="button"
-            disabled={Boolean(reasons.capture)}
-            onClick={() => sendAction(ACTION_TYPES.CAPTURE_NEUTRAL, { sectorId: sector.id, hunterId: firstIdle.id })}
-            className={`${ui.cutBtn} w-full min-h-[44px] lg:min-h-[38px] py-2.5 text-xs font-mono font-black uppercase tracking-wider bg-[#62c370] hover:bg-[#77d484] disabled:bg-[#1e231e] disabled:text-[#7c8778] text-[#090b09] cursor-pointer disabled:cursor-not-allowed`}
-          >
-            {reasons.capture || `DOMINAR COM ${firstIdle.name} ($${neutralCost})`}
-          </button>
+          <div className="space-y-1.5">
+            {isFrontier && (
+              <p className="text-[10px] font-mono text-[#7cd489] bg-[#101e13] border border-[#34593b] px-2 py-1">
+                ◆ FRONTEIRA: captura neutra -{config.territory?.frontierCaptureTimeBonusSeconds ?? 1}s mais rápida.
+              </p>
+            )}
+            <button
+              type="button"
+              disabled={Boolean(reasons.capture)}
+              onClick={() => sendAction(ACTION_TYPES.CAPTURE_NEUTRAL, { sectorId: sector.id, hunterId: firstIdle.id })}
+              className={`${ui.cutBtn} w-full min-h-[44px] lg:min-h-[38px] py-2.5 text-xs font-mono font-black uppercase tracking-wider bg-[#62c370] hover:bg-[#77d484] disabled:bg-[#1e231e] disabled:text-[#7c8778] text-[#090b09] cursor-pointer disabled:cursor-not-allowed`}
+            >
+              {reasons.capture || `DOMINAR COM ${firstIdle.name} ($${neutralCost})`}
+            </button>
+          </div>
         )}
 
         {/* CONTEXTO B: INIMIGO */}
         {isEnemySector && (
           <div className="space-y-2 bg-[#1a1010] border border-[#5c2824] p-2.5">
             <div className="flex justify-between text-xs font-mono">
-              <span className="text-[#c5c0b4]">GUARNIÇÃO</span>
+              <span className="text-[#c5c0b4]">
+                GUARNIÇÃO ({sector.garrisonCount ?? 1}/{config.match.maxSectorGarrison})
+              </span>
               <strong className="text-[#f2958d]">
                 {sector.garrisonTopRank} [PODER {sector.garrisonPower}]
               </strong>
@@ -302,18 +395,43 @@ export default function MapInspectorPanel({
                 <div>
                   <dt className="text-[#959f90]">EIXO A // TRAVA</dt>
                   <dd className="text-[#eab042] font-black">
-                    {siegePreview.lockLabel.toUpperCase()} [N{siegePreview.lockLevel}]
+                    {siegePreview.lockLabel.toUpperCase()} [N{siegePreview.lockLevel}/8]
+                    {siegePreview.lockDowngrade > 0 && siegePreview.baseLockLevel && (
+                      <span className="block text-[9px] text-[#7cd489] font-bold">
+                        ↓ Rebaixada de N{siegePreview.baseLockLevel}
+                      </span>
+                    )}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-[#959f90]">EIXO B // MARGEM</dt>
-                  <dd className="text-[#62c370] font-black">
+                  <dd
+                    className={`font-black ${
+                      siegePreview.supremacySteps > 0 || siegePreview.forgivenMistakes > 0
+                        ? 'text-[#8be097]'
+                        : siegePreview.timeDelta < 0
+                        ? 'text-[#f2958d]'
+                        : 'text-[#62c370]'
+                    }`}
+                  >
                     {siegePreview.marginLabel.toUpperCase()} ({siegePreview.timeDelta >= 0 ? `+${siegePreview.timeDelta}s` : `${siegePreview.timeDelta}s`})
+                    {siegePreview.supremacySteps > 0 && (
+                      <span className="block text-[9px] text-[#eab042] font-bold">
+                        ★ SUPREMACIA (+{siegePreview.supremacyTimeBonus}s)
+                      </span>
+                    )}
                   </dd>
                 </div>
                 <div className="col-span-2 text-[#b4bdb0] border-t border-[#291514] pt-1 space-y-0.5">
-                  <div>
-                    Janela: <strong className="text-[#ece6d8]">{siegePreview.timeRange}</strong> • Erro: <strong className="text-[#f2958d]">-{siegePreview.wrongPenalty}s</strong>
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span>
+                      Janela: <strong className="text-[#ece6d8]">{siegePreview.timeRange}</strong> • Erro: <strong className="text-[#f2958d]">-{siegePreview.wrongPenalty}s</strong>
+                    </span>
+                    {siegePreview.forgivenMistakes > 0 && (
+                      <span className="px-1.5 py-0.5 bg-[#11261a] border border-[#62c370] text-[#8be097] text-[9px] font-black">
+                        🛡 1º ERRO LIVRE
+                      </span>
+                    )}
                   </div>
                   {siegePreview.modifiers?.length > 0 && (
                     <div className="text-[9.5px] text-[#eab042]">
@@ -484,6 +602,22 @@ export default function MapInspectorPanel({
         )}
       </section>
 
+      {activeSynergies.length > 0 && (
+        <section aria-label="Sinergias de distrito ativas" className="px-3 py-2 bg-[#0c120d] space-y-1 font-mono">
+          <h3 className="text-[9.5px] uppercase tracking-[0.12em] text-[#62c370] font-bold">
+            SINERGIAS DE DISTRITO ({activeSynergies.length})
+          </h3>
+          <ul className="space-y-1 text-[10px]">
+            {activeSynergies.map((dz) => (
+              <li key={dz.zone} className="flex items-center justify-between gap-2 text-[#c8d4c5]">
+                <strong className="text-[#8be097]">◆ {dz.shortLabel}</strong>
+                <span className="truncate">{dz.effect}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* 03 // BASE LIVRE + ENFERMARIA */}
       <section aria-labelledby="base-roster-heading" className="p-3 space-y-2 bg-[#0d100d]">
         <header className="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.12em]">
@@ -580,3 +714,5 @@ export default function MapInspectorPanel({
     </div>
   );
 }
+
+export default memo(MapInspectorPanel);

@@ -11,10 +11,14 @@ import {
 import {
   appendScopedLog,
   updateTeam,
+  incrementTeamStats,
   injureTeamHunters,
   revealTreasureGlobally,
   getTeam,
   getTeamStationedHunters,
+  getTeamDistrictSynergies,
+  getTeamLockCost,
+  isSectorFrontier,
   getSectorGarrison,
   getRatioModifier,
 } from './selectors.js';
@@ -22,8 +26,9 @@ import {
   isRequestExpired,
   isRequestReadyForTeam,
   markRetaliationCompleted,
+  markDefenseCompleted,
 } from './requestSystem.js';
-import { createTwoAxisSiegeModal, resolveLockTierByPower } from './minigameEngine.js';
+import { createTwoAxisSiegeModal, getTwoAxisSiegePreview } from './minigameEngine.js';
 
 function okResult(nextState, events = []) {
   return {
@@ -96,12 +101,61 @@ export function resolveSiegeOutcome({ state, siegeId, attackerWon, config }) {
     return cancelSiege({ state, siegeId, reason: 'setor já controlado', refundPercent: 0, config });
   }
 
+  const pickStrongestGarrisonSplit = (teamObj, unitIds) => {
+    const byId = new Map((teamObj?.roster || []).map((h) => [h.id, h]));
+    const ordered = [...unitIds].sort((a, b) => {
+      const pa = config.ranks[byId.get(a)?.rank]?.power || 1;
+      const pb = config.ranks[byId.get(b)?.rank]?.power || 1;
+      return pb - pa;
+    });
+    return {
+      garrisonIds: new Set(ordered.slice(0, config.match.maxSectorGarrison)),
+      overflowIds: new Set(ordered.slice(config.match.maxSectorGarrison)),
+    };
+  };
+
+  // Propaga a troca de dono ao vivo para quaisquer outros cercos simultâneos neste setor (Modelo B!)
+  const syncCompetingSiegesOnOwnerChange = (curState, newOwnerTeamId, conqueredSectorId) => {
+    const newOwner = curState.teams[newOwnerTeamId];
+    const newGarrison = getSectorGarrison({ state: curState, sectorId: conqueredSectorId, config });
+    const newPower = Math.max(1, newGarrison.power);
+    let synced = curState;
+
+    const updatedSieges = synced.activeSieges.map((other) => {
+      if (other.sectorId !== conqueredSectorId) return other;
+      return {
+        ...other,
+        defenderTeamId: newOwnerTeamId,
+        defenderPower: newPower,
+        ownerChangedDuringSiege: true,
+      };
+    });
+    synced = { ...synced, activeSieges: updatedSieges };
+
+    for (const other of updatedSieges) {
+      if (other.sectorId !== conqueredSectorId) continue;
+      const otherTeam = synced.teams[other.attackerTeamId];
+      if (otherTeam?.activeModal?.siegeId === other.id) {
+        synced = updateTeam(synced, other.attackerTeamId, (t) => ({
+          ...t,
+          activeModal: {
+            ...t.activeModal,
+            ownerChangedDuringSiege: true,
+            liveDefenderCodename: newOwner?.codename || 'Rival',
+            liveDefenderPower: newPower,
+          },
+        }));
+      }
+    }
+    return synced;
+  };
+
   // Se o setor ficou neutro durante o cerco, o atacante ocupa automaticamente (sem perda)
   if (!sector.ownerTeamId) {
-    const garrisonIds = new Set(siege.attackerHunterIds.slice(0, config.match.maxSectorGarrison));
-    const overflowIds = new Set(siege.attackerHunterIds.slice(config.match.maxSectorGarrison));
+    const { garrisonIds, overflowIds } = pickStrongestGarrisonSplit(attacker, siege.attackerHunterIds);
     let next = updateTeam(state, siege.attackerTeamId, (t) => ({
       ...t,
+      stats: incrementTeamStats(t, { sectorsCaptured: 1 }),
       activeModal: t.activeModal?.siegeId === siege.id ? null : t.activeModal,
       roster: t.roster.map((h) => {
         if (garrisonIds.has(h.id)) return { ...h, status: HUNTER_STATUS.STATIONED, sectorId: sector.id, siegeId: null };
@@ -123,7 +177,7 @@ export function resolveSiegeOutcome({ state, siegeId, attackerWon, config }) {
         scope: LOG_SCOPE.GLOBAL,
       }),
     };
-    return next;
+    return syncCompetingSiegesOnOwnerChange(next, siege.attackerTeamId, sector.id);
   }
 
   const liveDefenderId = sector.ownerTeamId;
@@ -133,19 +187,105 @@ export function resolveSiegeOutcome({ state, siegeId, attackerWon, config }) {
   const attackerIds = siege.attackerHunterIds;
 
   if (attackerWon) {
-    const garrisonIds = new Set(attackerIds.slice(0, config.match.maxSectorGarrison));
-    const overflowIds = new Set(attackerIds.slice(config.match.maxSectorGarrison));
+    // MODELO B (Multi-Cerco com Confronto / Desempate):
+    // Se o dono do setor mudou durante o cerco humano e a nova guarnição tem Trava efetiva MAIS ALTA
+    // do que a Trava vencida pelo atacante, abre 1 rodada de Desempate calibrada contra o novo dono!
+    const maxReclash = config.pvp?.maxReclashPerSiege ?? 1;
+    if (
+      siege.isHumanAttacker &&
+      siege.ownerChangedDuringSiege &&
+      (siege.reclashCount || 0) < maxReclash
+    ) {
+      const livePreview = getTwoAxisSiegePreview({
+        attackerPower: siege.attackerPower,
+        defenderPower: liveDefenderPower,
+        hasAssaultDoctrine: attacker.upgrades.includes('assault_doctrine'),
+        defenderHasFortification: Boolean(defender?.upgrades.includes('fortification')),
+        isFrontier: Boolean(siege.isFrontier),
+        extraGraceSeconds: config.pvp?.reclashGraceSeconds ?? 2,
+        config,
+      });
+      const completedLockLevel =
+        siege.resolvedLockLevel ?? attacker.activeModal?.lockLevel ?? 1;
+
+      if (livePreview.lockLevel > completedLockLevel) {
+        const reclashNum = (siege.reclashCount || 0) + 1;
+        const reclashModal = createTwoAxisSiegeModal({
+          modalId: `modal_${siege.id}_reclash_${reclashNum}`,
+          siegeId: siege.id,
+          sector,
+          attackerPower: siege.attackerPower,
+          defenderPower: liveDefenderPower,
+          defenderCodename: defender?.codename || 'Rival',
+          hasAssaultDoctrine: attacker.upgrades.includes('assault_doctrine'),
+          defenderHasFortification: Boolean(defender?.upgrades.includes('fortification')),
+          isFrontier: Boolean(siege.isFrontier),
+          isReclash: true,
+          extraGraceSeconds: config.pvp?.reclashGraceSeconds ?? 2,
+          excludeMode: attacker.lastMinigameMode || attacker.activeModal?.mode || null,
+          config,
+        });
+
+        let reclashState = updateTeam(state, siege.attackerTeamId, (t) => ({
+          ...t,
+          activeModal: reclashModal,
+          lastMinigameMode: reclashModal.mode,
+        }));
+        reclashState = {
+          ...reclashState,
+          activeSieges: reclashState.activeSieges.map((s) =>
+            s.id === siege.id
+              ? {
+                  ...s,
+                  defenderTeamId: liveDefenderId,
+                  defenderPower: liveDefenderPower,
+                  resolvedLockLevel: reclashModal.lockLevel,
+                  ownerChangedDuringSiege: false,
+                  reclashCount: reclashNum,
+                  remaining: reclashModal.remainingSeconds,
+                  totalSeconds: reclashModal.remainingSeconds,
+                }
+              : s
+          ),
+          ...appendScopedLog({
+            state: reclashState,
+            message: `DESEMPATE EM ${sector.name.toUpperCase()}! ${attacker.codename} (P${siege.attackerPower}) confronta a nova guarnição de ${defender?.codename || 'Rival'} (P${liveDefenderPower})!`,
+            severity: 'warning',
+            scope: LOG_SCOPE.GLOBAL,
+          }),
+        };
+        return reclashState;
+      }
+    }
+
+    const { garrisonIds, overflowIds } = pickStrongestGarrisonSplit(attacker, attackerIds);
     const salvageMult = attacker.upgrades.includes('assault_doctrine')
       ? 1 + (config.pvp?.assaultSalvageBonusPercent ?? 30) / 100
       : 1;
     const salvage = Math.round(config.territory.salvagePerEnemyPower * liveDefenderPower * salvageMult);
+    const rawSteal = config.territory.defenseFailStealPerEnemyPower * liveDefenderPower;
+    const stealCap = config.territory.defenseFailStealCap ?? Infinity;
     const steal = defender
-      ? Math.min(defender.credits, config.territory.defenseFailStealPerEnemyPower * siege.attackerPower)
+      ? Math.min(defender.credits, Math.min(rawSteal, stealCap))
       : 0;
 
+    const atkModalId = attacker.activeModal?.siegeId === siege.id ? attacker.activeModal.id : null;
     let next = updateTeam(state, siege.attackerTeamId, (t) => ({
       ...t,
       credits: t.credits + salvage + steal,
+      stats: incrementTeamStats(t, {
+        sectorsConquered: 1,
+        minigamesWon: siege.isHumanAttacker ? 1 : 0,
+      }),
+      lastModalResult: atkModalId
+        ? {
+            modalId: atkModalId,
+            kind: 'TERRITORY_ATTACK',
+            outcome: 'SOLVED',
+            sectorName: sector.name,
+            ts: state.elapsed,
+          }
+        : t.lastModalResult,
       activeModal: t.activeModal?.siegeId === siege.id ? null : t.activeModal,
       roster: t.roster.map((h) => {
         if (garrisonIds.has(h.id)) return { ...h, status: HUNTER_STATUS.STATIONED, sectorId: sector.id, siegeId: null };
@@ -201,13 +341,27 @@ export function resolveSiegeOutcome({ state, siegeId, attackerWon, config }) {
       }),
     };
 
-    return next;
+    return syncCompetingSiegesOnOwnerChange(next, siege.attackerTeamId, sector.id);
   }
 
   // Derrota do atacante: defensores mantêm o setor e atacantes voltam feridos
   const atkHasInf = attacker.upgrades.includes('infirmary');
+  const atkFailModalId = attacker.activeModal?.siegeId === siege.id ? attacker.activeModal.id : null;
   let next = updateTeam(state, siege.attackerTeamId, (t) => ({
     ...t,
+    stats: incrementTeamStats(t, {
+      siegesLost: 1,
+      minigamesLost: siege.isHumanAttacker ? 1 : 0,
+    }),
+    lastModalResult: atkFailModalId
+      ? {
+          modalId: atkFailModalId,
+          kind: 'TERRITORY_ATTACK',
+          outcome: 'FAILED',
+          sectorName: sector.name,
+          ts: state.elapsed,
+        }
+      : t.lastModalResult,
     activeModal: t.activeModal?.siegeId === siege.id ? null : t.activeModal,
     roster: injureTeamHunters({
       roster: t.roster,
@@ -217,9 +371,16 @@ export function resolveSiegeOutcome({ state, siegeId, attackerWon, config }) {
     }),
   }));
 
+  const updatedDefRequests = markDefenseCompleted({
+    requests: next.requests,
+    defenderTeamId: liveDefenderId,
+    elapsed: next.elapsed,
+  });
+
   next = {
     ...next,
     activeSieges: next.activeSieges.filter((s) => s.id !== siege.id),
+    requests: updatedDefRequests,
     ...appendScopedLog({
       state: next,
       message: `Guarnição de ${defender?.codename || 'Defensor'} (P${liveDefenderPower}) repeliu ${attacker.codename} (P${siege.attackerPower}) em ${sector.name}!`,
@@ -241,23 +402,44 @@ export function resolveBotSiegeByPower({ state, siegeId, config }) {
   }
 
   const liveGarrison = getSectorGarrison({ state, sectorId: sector.id, config });
+  const liveDefPower = Math.max(1, liveGarrison.power);
   const defender = state.teams[sector.ownerTeamId];
+  const attacker = state.teams[siege.attackerTeamId];
+  const isFrontier =
+    Boolean(siege.isFrontier) ||
+    isSectorFrontier({ state, sectorId: sector.id, teamId: siege.attackerTeamId });
   const mod = getRatioModifier({
     attackerPower: siege.attackerPower,
-    defenderPower: Math.max(1, liveGarrison.power),
+    defenderPower: liveDefPower,
     config,
   });
-  const attacker = state.teams[siege.attackerTeamId];
+  const preview = getTwoAxisSiegePreview({
+    attackerPower: siege.attackerPower,
+    defenderPower: liveDefPower,
+    hasAssaultDoctrine: Boolean(attacker?.upgrades.includes('assault_doctrine')),
+    defenderHasFortification: Boolean(defender?.upgrades.includes('fortification')),
+    isFrontier,
+    config,
+  });
   const assaultBonus = attacker?.upgrades.includes('assault_doctrine')
     ? (config.pvp?.assaultBotWinBonus ?? 0.12)
     : 0;
   const fortPenalty = defender?.upgrades.includes('fortification')
     ? (config.pvp?.fortificationBotDefensePenalty ?? 0.12)
     : 0;
-  // Alinha invasão do Bot ao Eixo A (Travas Pesadas/Blindadas reduzem a chance de vitória)
-  const lockSpec = resolveLockTierByPower({ defenderPower: Math.max(1, liveGarrison.power), config });
-  const lockPenalty = config.pvp?.botSiegeLockPenalty?.[String(lockSpec.level)] ?? 0;
-  const winChance = clamp(mod.botWinChance + assaultBonus - fortPenalty - lockPenalty, 0.05, 0.95);
+  const frontierBonus = isFrontier ? (config.territory?.frontierBotWinBonus ?? 0.05) : 0;
+  // Usa o nível EFETIVO da Trava (já com rebaixamento de Overkill/Supremacia) + bônus de Supremacia!
+  const lockPenalty = config.pvp?.botSiegeLockPenalty?.[String(preview.lockLevel)] ?? 0;
+  const winChance = clamp(
+    mod.botWinChance +
+      assaultBonus +
+      frontierBonus +
+      (preview.supremacyBotWinBonus || 0) -
+      fortPenalty -
+      lockPenalty,
+    0.05,
+    0.97
+  );
   const attackerWon = Math.random() < winChance;
 
   return resolveSiegeOutcome({ state, siegeId, attackerWon, config });
@@ -284,7 +466,17 @@ function handleCaptureNeutral({ state, actorTeamId, payload, config }) {
   const cost = config.territory.neutralCaptureCost;
   if (team.credits < cost) return failResult(state, 'INSUFFICIENT_CREDITS', `Faltam créditos ($${cost}).`);
 
-  const duration = Math.max(1, config.ranks[hunter.rank].actionSeconds - (team.upgrades.includes('rapid_ops') ? 2 : 0));
+  const districtOpsCut = getTeamDistrictSynergies({ state, teamId: actorTeamId, config }).opsTimeReductionSeconds || 0;
+  const frontierCut = isSectorFrontier({ state, sectorId: sector.id, teamId: actorTeamId })
+    ? (config.territory?.frontierCaptureTimeBonusSeconds ?? 1)
+    : 0;
+  const duration = Math.max(
+    1,
+    config.ranks[hunter.rank].actionSeconds -
+      (team.upgrades.includes('rapid_ops') ? 2 : 0) -
+      districtOpsCut -
+      frontierCut
+  );
   const taskId = `task_${state.nextTaskId}`;
 
   let next = updateTeam(state, actorTeamId, (t) => ({
@@ -441,6 +633,7 @@ function handleStartSectorSiege({ state, actorTeamId, payload, config }) {
 
   const siegeId = `siege_${state.nextSiegeId}`;
   const isHumanAttacker = !team.isBot;
+  const isFrontier = isSectorFrontier({ state, sectorId: sector.id, teamId: actorTeamId });
   const botBase = config.pvp?.botSiegeBaseSeconds ?? 7;
   const botVar = config.pvp?.botSiegeVarianceSeconds ?? 3;
   let attackModal = null;
@@ -456,6 +649,8 @@ function handleStartSectorSiege({ state, actorTeamId, payload, config }) {
       defenderCodename: defender?.codename || 'Rival',
       hasAssaultDoctrine: team.upgrades.includes('assault_doctrine'),
       defenderHasFortification: Boolean(defender?.upgrades.includes('fortification')),
+      isFrontier,
+      excludeMode: team.lastMinigameMode || null,
       config,
       forcedMode: payload?.forcedMode || null,
     });
@@ -470,6 +665,7 @@ function handleStartSectorSiege({ state, actorTeamId, payload, config }) {
     ...t,
     credits: t.credits - cost,
     activeModal: isHumanAttacker ? attackModal : t.activeModal,
+    lastMinigameMode: isHumanAttacker && attackModal ? attackModal.mode : t.lastMinigameMode,
     roster: t.roster.map((h) =>
       squadIdSet.has(h.id) ? { ...h, status: HUNTER_STATUS.BUSY, siegeId } : h
     ),
@@ -483,7 +679,11 @@ function handleStartSectorSiege({ state, actorTeamId, payload, config }) {
     attackerHunterIds: squad.map((h) => h.id),
     attackerPower,
     defenderPower,
+    resolvedLockLevel: isHumanAttacker && attackModal ? attackModal.lockLevel : null,
+    ownerChangedDuringSiege: false,
+    reclashCount: 0,
     isHumanAttacker,
+    isFrontier,
     remaining: duration,
     totalSeconds: duration,
     status: SIEGE_STATUS.ACTIVE,
@@ -617,7 +817,8 @@ function handleScanSector({ state, actorTeamId, payload, config }) {
   if (stationed.length === 0) return failResult(state, 'NO_GARRISON', 'Setor sem guarnição para varrer.');
 
   const fastest = Math.min(...stationed.map((h) => config.ranks[h.rank].actionSeconds));
-  const duration = Math.max(1, fastest - (team.upgrades.includes('rapid_ops') ? 2 : 0));
+  const districtOpsCut = getTeamDistrictSynergies({ state, teamId: actorTeamId, config }).opsTimeReductionSeconds || 0;
+  const duration = Math.max(1, fastest - (team.upgrades.includes('rapid_ops') ? 2 : 0) - districtOpsCut);
   const taskId = `task_${state.nextTaskId}`;
 
   let next = updateTeam(state, actorTeamId, (t) => ({
@@ -662,7 +863,7 @@ function handleLockTreasure({ state, actorTeamId, config }) {
     return failResult(state, 'MUST_OWN_TREASURE', `Controle ${tSector?.name || 'o setor do Tesouro'} para travar o cofre.`);
   }
 
-  const cost = config.treasure.lockCost;
+  const cost = getTeamLockCost({ state, team, config });
   if (team.credits < cost) return failResult(state, 'INSUFFICIENT_CREDITS', `Faltam créditos ($${cost}).`);
 
   let next = updateTeam(state, actorTeamId, (t) => ({
@@ -787,6 +988,7 @@ function handleClaimRequest({ state, actorTeamId, payload, config }) {
   let next = updateTeam(state, actorTeamId, (t) => ({
     ...t,
     credits: t.credits + req.reward,
+    stats: incrementTeamStats(t, { contractsClaimed: 1 }),
   }));
 
   next = {

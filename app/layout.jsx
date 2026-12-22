@@ -1,5 +1,6 @@
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import Script from "next/script";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -69,14 +70,13 @@ export default function RootLayout({ children }) {
   return (
     <html
       lang="pt-BR"
-      data-theme="light"
-      className={`${inter.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
+      className={`${inter.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
     >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-      </head>
       <body className="min-h-screen bg-surface font-sans text-ink antialiased selection:bg-brand-soft selection:text-brand">
+        <Script id="theme-init" strategy="afterInteractive">
+          {themeInitScript}
+        </Script>
         {children}
       </body>
     </html>

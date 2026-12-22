@@ -4,14 +4,15 @@
     "extractionSeconds": 30,
     "initialCredits": 300,
     "maxIdleHunters": 6,
-    "maxSectorGarrison": 2,
+    "maxSectorGarrison": 3,
     "expansionTaxStepPercent": 8,
     "dismissRefundPercent": 50,
     "defaultRivalCount": 3,
     "baseIncomePerSecond": 2,
     "maxTeams": 4,
     "minTeams": 2,
-    "allowPauseInMultiplayer": false
+    "allowPauseInMultiplayer": false,
+    "consumableEscalationStepPercent": 30
   },
   "market": {
     "maxLiveRequests": 8,
@@ -131,8 +132,12 @@
     "shieldDurationSeconds": 20,
     "wrongClickPenaltySeconds": 1,
     "defenseFailStealPerEnemyPower": 35,
+    "defenseFailStealCap": 220,
     "shieldCooldownSeconds": 40,
-    "breachMinerDisableSeconds": 30
+    "breachMinerDisableSeconds": 30,
+    "frontierCaptureTimeBonusSeconds": 1,
+    "frontierSiegeTimeBonusSeconds": 1,
+    "frontierBotWinBonus": 0.05
   },
   "treasure": {
     "foundProgress": 15,
@@ -159,7 +164,9 @@
         "cost": 280,
         "baseSeconds": 13
       }
-    ]
+    ],
+    "pioneerDiscoveryBonus": 120,
+    "pioneerLockDiscount": 60
   },
   "hackers": {
     "emergencyEmpCost": 620,
@@ -380,11 +387,17 @@
     ],
     "botSiegeLockPenalty": {
       "1": 0,
-      "2": 0.03,
-      "3": 0.06,
-      "4": 0.1
+      "2": 0.02,
+      "3": 0.04,
+      "4": 0.06,
+      "5": 0.09,
+      "6": 0.12,
+      "7": 0.15,
+      "8": 0.18
     },
-    "extractionCancelRefundPercent": 30
+    "extractionCancelRefundPercent": 30,
+    "reclashGraceSeconds": 2,
+    "maxReclashPerSiege": 1
   },
   "twoAxisDifficulty": {
     "lockTiers": {
@@ -400,25 +413,69 @@
         "maxPower": 4,
         "hackerRank": "B"
       },
-      "HEAVY": {
+      "REINFORCED": {
         "level": 3,
+        "label": "Reforçada",
+        "maxPower": 6,
+        "hackerRank": null
+      },
+      "HEAVY": {
+        "level": 4,
         "label": "Pesada",
         "maxPower": 8,
         "hackerRank": "A"
       },
+      "FORTIFIED": {
+        "level": 5,
+        "label": "Fortificada",
+        "maxPower": 11,
+        "hackerRank": null
+      },
       "ARMORED": {
-        "level": 4,
+        "level": 6,
         "label": "Blindada",
-        "maxPower": 99,
+        "maxPower": 15,
         "hackerRank": "S"
+      },
+      "CITADEL": {
+        "level": 7,
+        "label": "Cidadela",
+        "maxPower": 19,
+        "hackerRank": null
+      },
+      "APEX": {
+        "level": 8,
+        "label": "Ápice",
+        "maxPower": 99,
+        "hackerRank": null
       }
     },
     "ratioTimeModifiers": [
+      {
+        "minRatio": 12.0,
+        "label": "Aniquilador",
+        "timeDelta": 6,
+        "wrongPenalty": 1,
+        "lockDowngrade": 2,
+        "forgivenMistakes": 1,
+        "botWinChance": 0.97
+      },
+      {
+        "minRatio": 6.0,
+        "label": "Avassalador",
+        "timeDelta": 5,
+        "wrongPenalty": 1,
+        "lockDowngrade": 1,
+        "forgivenMistakes": 1,
+        "botWinChance": 0.95
+      },
       {
         "minRatio": 4.0,
         "label": "Dominante",
         "timeDelta": 4,
         "wrongPenalty": 1,
+        "lockDowngrade": 1,
+        "forgivenMistakes": 0,
         "botWinChance": 0.92
       },
       {
@@ -426,6 +483,8 @@
         "label": "Favorável",
         "timeDelta": 2,
         "wrongPenalty": 1,
+        "lockDowngrade": 0,
+        "forgivenMistakes": 0,
         "botWinChance": 0.75
       },
       {
@@ -433,6 +492,8 @@
         "label": "Vantagem",
         "timeDelta": 1,
         "wrongPenalty": 1,
+        "lockDowngrade": 0,
+        "forgivenMistakes": 0,
         "botWinChance": 0.6
       },
       {
@@ -440,6 +501,8 @@
         "label": "Equilibrado",
         "timeDelta": 0,
         "wrongPenalty": 1,
+        "lockDowngrade": 0,
+        "forgivenMistakes": 0,
         "botWinChance": 0.45
       },
       {
@@ -447,6 +510,8 @@
         "label": "Desfavorável",
         "timeDelta": -1,
         "wrongPenalty": 1,
+        "lockDowngrade": 0,
+        "forgivenMistakes": 0,
         "botWinChance": 0.22
       },
       {
@@ -454,6 +519,8 @@
         "label": "Extremo",
         "timeDelta": -2,
         "wrongPenalty": 2,
+        "lockDowngrade": 0,
+        "forgivenMistakes": 0,
         "botWinChance": 0.08
       }
     ],
@@ -461,6 +528,138 @@
       "0": 0,
       "1": 2,
       "2": 4
+    },
+    "supremacy": {
+      "powerStep": 8,
+      "timeBonusPerStep": 1,
+      "maxTimeBonus": 3,
+      "lockDowngradePerStep": 1,
+      "maxLockDowngrade": 2,
+      "maxTotalLockDowngrade": 3,
+      "botWinBonusPerStep": 0.04,
+      "maxBotWinBonus": 0.12,
+      "forgivenMistakes": 1
+    }
+  },
+  "districts": {
+    "minSectorsForSynergy": 3,
+    "bonuses": {
+      "OESTE_PORTUARIO": {
+        "label": "Zona Portuária",
+        "shortLabel": "PORTO",
+        "effect": "-15% custo de recrutamento",
+        "hireDiscountPercent": 15
+      },
+      "NORTE_CITADELA": {
+        "label": "Citadela Norte",
+        "shortLabel": "CITADELA",
+        "effect": "+15% renda de mineradores",
+        "minerIncomeBonusPercent": 15
+      },
+      "CENTRO_METRO": {
+        "label": "Núcleo Metrô",
+        "shortLabel": "METRÔ",
+        "effect": "-1s em capturas e varreduras",
+        "opsTimeReductionSeconds": 1
+      },
+      "SUL_PERIFERIA": {
+        "label": "Setor Sul",
+        "shortLabel": "SUL",
+        "effect": "-15% custo de consumíveis",
+        "consumableDiscountPercent": 15
+      }
+    }
+  },
+  "botDifficulty": {
+    "default": "NORMAL",
+    "presets": {
+      "NORMAL": {
+        "id": "NORMAL",
+        "label": "Normal",
+        "shortLabel": "NORM",
+        "desc": "Ritmo equilibrado (2s), ações sequenciais e reação moderada.",
+        "decisionInterval": 2,
+        "maxActionsPerDecision": 3,
+        "graceMultiplier": 1.0,
+        "cooldownMultiplier": 1.0,
+        "promoteCooldownSeconds": 24,
+        "maxParallelCaptures": 1,
+        "maxParallelScans": 1,
+        "maxParallelPreps": 1,
+        "extraDesiredMiners": 0,
+        "extraMaxSectors": 0,
+        "hireChance": 0.55,
+        "aggressionBonus": 0,
+        "hackerChanceBonus": 0,
+        "deterministicDecisions": false,
+        "pressureLeaderEconomy": false,
+        "useInfoGainScan": false,
+        "rushSingleSuspect": false,
+        "readNeutralRaces": false,
+        "smartPaybackEconomy": false,
+        "surgicalHackTiming": false,
+        "proactiveTreasureShield": false,
+        "smartGarrisonRotation": false,
+        "idleHireSoftCap": 3
+      },
+      "HARD": {
+        "id": "HARD",
+        "label": "Difícil",
+        "shortLabel": "DIF",
+        "desc": "Execução paralela (2× capturas/scans/preparos), snipes de corrida e pressão na economia do líder.",
+        "decisionInterval": 1,
+        "maxActionsPerDecision": 4,
+        "graceMultiplier": 0.55,
+        "cooldownMultiplier": 0.5,
+        "promoteCooldownSeconds": 8,
+        "maxParallelCaptures": 2,
+        "maxParallelScans": 2,
+        "maxParallelPreps": 2,
+        "extraDesiredMiners": 1,
+        "extraMaxSectors": 1,
+        "hireChance": 0.92,
+        "aggressionBonus": 18,
+        "hackerChanceBonus": 20,
+        "deterministicDecisions": false,
+        "pressureLeaderEconomy": true,
+        "useInfoGainScan": true,
+        "rushSingleSuspect": true,
+        "readNeutralRaces": true,
+        "smartPaybackEconomy": true,
+        "surgicalHackTiming": false,
+        "proactiveTreasureShield": false,
+        "smartGarrisonRotation": false,
+        "idleHireSoftCap": 4
+      },
+      "VETERAN": {
+        "id": "VETERAN",
+        "label": "Veterano",
+        "shortLabel": "VET",
+        "desc": "Ritmo de jogador experiente: paralelismo total (3 preparos/scans/capturas), zero hesitação e pressão constante. 100% simétrico.",
+        "decisionInterval": 1,
+        "maxActionsPerDecision": 6,
+        "graceMultiplier": 0.25,
+        "cooldownMultiplier": 0.25,
+        "promoteCooldownSeconds": 0,
+        "maxParallelCaptures": 3,
+        "maxParallelScans": 3,
+        "maxParallelPreps": 3,
+        "extraDesiredMiners": 2,
+        "extraMaxSectors": 2,
+        "hireChance": 1.0,
+        "aggressionBonus": 35,
+        "hackerChanceBonus": 35,
+        "deterministicDecisions": true,
+        "pressureLeaderEconomy": true,
+        "useInfoGainScan": true,
+        "rushSingleSuspect": true,
+        "readNeutralRaces": true,
+        "smartPaybackEconomy": true,
+        "surgicalHackTiming": true,
+        "proactiveTreasureShield": true,
+        "smartGarrisonRotation": true,
+        "idleHireSoftCap": 5
+      }
     }
   }
 }

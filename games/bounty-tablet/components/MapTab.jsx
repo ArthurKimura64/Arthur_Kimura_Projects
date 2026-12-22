@@ -6,6 +6,8 @@ import {
   getSquadPower,
   autoSelectHunters,
   analyzeTreasureClues,
+  getActiveDistrictSynergies,
+  isSectorFrontierForTeam,
 } from '../engine/utils.js';
 import {
   ACTION_TYPES,
@@ -15,6 +17,7 @@ import {
   TASK_TYPE,
 } from '../engine/core/constants.js';
 import { getTwoAxisSiegePreview } from '../engine/core/minigameEngine.js';
+import { useFocusTrap } from '../hooks/useFocusTrap.js';
 import MapInspectorPanel from './MapInspectorPanel';
 import ui from './fieldDeck.module.css';
 
@@ -107,7 +110,345 @@ const MapBackdrop = memo(function MapBackdrop() {
   );
 });
 
-export default function MapTab({
+// Linha de conexão memoizada: só redesenha se destaque ou rota mudar
+const MapEdge = memo(function MapEdge({ x1, y1, x2, y2, isHint, isContractRoute, isNeighborEdge }) {
+  return (
+    <line
+      x1={x1}
+      y1={y1}
+      x2={x2}
+      y2={y2}
+      pointerEvents="none"
+      stroke={isHint ? '#eab042' : isContractRoute ? '#53b0be' : isNeighborEdge ? '#b9b2a1' : '#252d25'}
+      strokeWidth={isHint ? 3.2 : isContractRoute ? 2.8 : isNeighborEdge ? 2.4 : 1.4}
+      strokeDasharray={isHint ? '8 5' : isContractRoute ? '6 5' : undefined}
+      opacity={isHint || isContractRoute || isNeighborEdge ? 0.95 : 0.45}
+      className={isHint || isContractRoute ? ui.routeFlow : undefined}
+    />
+  );
+});
+
+// Nó de setor memoizado (apenas props primitivas + callbacks estáveis):
+// no tick de 1s e no arraste/pinch do mapa, só setores que mudaram são reconciliados!
+const SectorNode = memo(function SectorNode({
+  id,
+  name,
+  tier,
+  x,
+  y,
+  ownerTeamId,
+  ownerColorHex,
+  ownerText,
+  garrisonPower,
+  hasMiner,
+  minerDisabled,
+  isMine,
+  shieldSeconds,
+  isSelected,
+  isNeighbor,
+  scanStatus,
+  isSuspect,
+  isRuledOut,
+  isContractTarget,
+  siegeCount,
+  hasReclash,
+  siegeAttackerPower,
+  siegeDefenderPower,
+  siegeRemaining,
+  siegeTotal,
+  captureCodename,
+  captureColor,
+  captureRemaining,
+  captureTotal,
+  scanRemaining,
+  scanTotal,
+  incomeVal,
+  onTap,
+  onKeySelect,
+}) {
+  const tierCol = TIER_COLOR[tier];
+  const hasSiege = siegeTotal > 0;
+  const hasCapture = captureTotal > 0;
+  const hasScan = scanTotal > 0;
+
+  let clueText = null;
+  let clueBg = null;
+  let clueFg = null;
+  if (scanStatus === SCAN_STATUS.CONFIRMED) {
+    clueText = '★ TESOURO';
+    clueBg = '#de5246';
+    clueFg = '#090b09';
+  } else if (scanStatus === SCAN_STATUS.RESIDUAL) {
+    clueText = '▲ SINAL';
+    clueBg = '#eab042';
+    clueFg = '#090b09';
+  } else if (scanStatus === SCAN_STATUS.NEGATIVE) {
+    clueText = '∅ VAZIO';
+    clueBg = '#242a23';
+    clueFg = '#9ca698';
+  } else if (isSuspect) {
+    clueText = '? SUSPEITO';
+    clueBg = '#f3c65f';
+    clueFg = '#090b09';
+  } else if (isRuledOut) {
+    clueText = '× DESC.';
+    clueBg = '#151915';
+    clueFg = '#788274';
+  }
+
+  let fillHex = '#101410';
+  if (scanStatus === SCAN_STATUS.CONFIRMED) fillHex = '#2f1013';
+  else if (scanStatus === SCAN_STATUS.RESIDUAL) fillHex = '#2b200b';
+  else if (isSuspect) fillHex = '#231c0b';
+  else if (isMine) fillHex = '#102114';
+  else if (ownerTeamId) fillHex = '#1b1514';
+
+  const isImportant =
+    isSelected ||
+    isNeighbor ||
+    hasSiege ||
+    isSuspect ||
+    isContractTarget ||
+    scanStatus === SCAN_STATUS.CONFIRMED ||
+    hasCapture;
+  const nodeOpacity = isImportant ? 1 : 0.68;
+
+  let barPct = 0;
+  let barColor = null;
+  if (hasSiege) {
+    barPct = Math.round(((siegeTotal - siegeRemaining) / Math.max(1, siegeTotal)) * 100);
+    barColor = '#de5246';
+  } else if (hasCapture) {
+    barPct = Math.round(((captureTotal - captureRemaining) / Math.max(1, captureTotal)) * 100);
+    barColor = captureColor;
+  } else if (hasScan) {
+    barPct = Math.round(((scanTotal - scanRemaining) / Math.max(1, scanTotal)) * 100);
+    barColor = '#eab042';
+  }
+
+  return (
+    <g
+      transform={`translate(${x}, ${y})`}
+      role="button"
+      tabIndex={0}
+      aria-pressed={isSelected}
+      aria-label={`${name}, nível ${tier}, ${ownerText}, poder ${garrisonPower}`}
+      onClick={() => onTap(id)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onKeySelect(id);
+        }
+      }}
+      opacity={nodeOpacity}
+      className="cursor-pointer focus:outline-none transition-opacity duration-150"
+    >
+      {(hasSiege || scanStatus === SCAN_STATUS.CONFIRMED) && (
+        <polygon
+          points="-80,-39 70,-39 80,-29 80,39 -80,39"
+          fill="none"
+          stroke="#de5246"
+          strokeWidth={hasSiege ? 3 : 2.2}
+          className={ui.siegePulse}
+        />
+      )}
+
+      {/* Área de toque ampliada invisível para facilitar o clique em celulares e tablets */}
+      <rect x="-86" y="-44" width="172" height="88" fill="transparent" />
+
+      <polygon
+        points="-76,-35 66,-35 76,-25 76,35 -76,35"
+        fill={fillHex}
+        stroke={hasSiege || scanStatus === SCAN_STATUS.CONFIRMED ? '#de5246' : isSuspect ? '#eab042' : ownerColorHex}
+        strokeWidth={ownerTeamId || hasSiege || isSuspect ? 2.4 : 1.3}
+      />
+
+      <rect x="-76" y="-35" width="5" height="70" fill={tierCol} />
+
+      <g transform="translate(-65, -26)">
+        {Array.from({ length: 4 }, (_, i) => (
+          <rect key={i} x={i * 6} y="0" width="4" height="4" fill={i < tier ? tierCol : '#222821'} />
+        ))}
+      </g>
+
+      {isContractTarget && (
+        <g transform="translate(-32, -24)">
+          <text fill="#eab042" fontSize="11" fontFamily="monospace" fontWeight="900">◈</text>
+        </g>
+      )}
+
+      <text x="2" y="-5" textAnchor="middle" fill="#f0eadc" fontSize="12.5" fontWeight="700">
+        {name}
+      </text>
+
+      {hasSiege ? (
+        <text x="2" y="14" textAnchor="middle" fill="#f2958d" fontSize="10.5" fontFamily="monospace" fontWeight="900">
+          {siegeCount >= 2
+            ? `DISPUTA ${siegeCount}× • ${siegeRemaining}s`
+            : hasReclash
+            ? `DESEMPATE • ${siegeRemaining}s`
+            : `CERCO P${siegeAttackerPower}v${siegeDefenderPower} • ${siegeRemaining}s`}
+        </text>
+      ) : hasCapture ? (
+        <text x="2" y="14" textAnchor="middle" fill={captureColor} fontSize="10.5" fontFamily="monospace" fontWeight="800">
+          {captureCodename.slice(0, 6).toUpperCase()} • {captureRemaining}s
+        </text>
+      ) : hasScan ? (
+        <text x="2" y="14" textAnchor="middle" fill="#eab042" fontSize="10.5" fontFamily="monospace" fontWeight="800">
+          SCAN • {scanRemaining}s
+        </text>
+      ) : ownerTeamId ? (
+        <text x="2" y="14" textAnchor="middle" fill={ownerColorHex} fontSize="11" fontFamily="monospace" fontWeight="800">
+          {ownerText} • P{garrisonPower}
+        </text>
+      ) : (
+        <text x="2" y="14" textAnchor="middle" fill={tierCol} fontSize="10.5" fontFamily="monospace" fontWeight="700">
+          +$ {incomeVal}/s
+        </text>
+      )}
+
+      {barColor && (
+        <g transform="translate(-70, 25)">
+          <rect x="0" y="0" width="140" height="4" fill="#1b201b" />
+          <rect x="0" y="0" width={Math.max(6, (140 * barPct) / 100)} height="4" fill={barColor} />
+        </g>
+      )}
+
+      {(siegeCount >= 2 || hasReclash) && (
+        <g transform="translate(0, -37)">
+          <rect
+            x="-44"
+            y="-7"
+            width="88"
+            height="14"
+            fill={siegeCount >= 2 ? '#de5246' : '#d97f42'}
+            stroke="#090b09"
+            strokeWidth="1.2"
+          />
+          <text y="3" textAnchor="middle" fill="#090b09" fontSize="8.5" fontFamily="monospace" fontWeight="900">
+            {siegeCount >= 2 ? `⚔ DISPUTA ${siegeCount}×` : '⚔ DESEMPATE'}
+          </text>
+        </g>
+      )}
+
+      {clueText && (
+        <g transform="translate(0, 34)">
+          <rect x="-50" y="-8" width="100" height="15" fill={clueBg} stroke="#090b09" strokeWidth="1.2" />
+          <text y="3" textAnchor="middle" fill={clueFg} fontSize="9" fontFamily="monospace" fontWeight="900">
+            {clueText}
+          </text>
+        </g>
+      )}
+
+      {hasMiner && (
+        <g transform="translate(62, -23)">
+          <rect
+            x="-8.5"
+            y="-8.5"
+            width="17"
+            height="17"
+            fill={minerDisabled ? '#3a2322' : isMine ? '#62c370' : '#eab042'}
+            stroke={minerDisabled ? '#de5246' : '#090b09'}
+            strokeWidth="1.4"
+          />
+          <text y="3.5" textAnchor="middle" fill={minerDisabled ? '#f2958d' : '#090b09'} fontSize="11" fontFamily="monospace" fontWeight="900">
+            {minerDisabled ? '×' : '$'}
+          </text>
+        </g>
+      )}
+
+      {shieldSeconds > 0 && (
+        <g transform="translate(42, -23)">
+          <rect x="-8.5" y="-8.5" width="17" height="17" fill="#53b0be" stroke="#090b09" strokeWidth="1.4" />
+          <text y="3.5" textAnchor="middle" fill="#090b09" fontSize="10" fontFamily="monospace" fontWeight="900">E</text>
+        </g>
+      )}
+    </g>
+  );
+});
+
+// Rádio isolado com estado próprio: expandir ou filtrar logs não redesenha o mapa SVG
+const SidebarRadioPanel = memo(function SidebarRadioPanel({ logs }) {
+  const [radioExpanded, setRadioExpanded] = useState(false);
+  const [radioFilter, setRadioFilter] = useState('all');
+
+  const displayedLogs = radioExpanded
+    ? (radioFilter === 'all' ? logs : logs.filter((l) => l.severity === radioFilter))
+    : logs.slice(0, 8);
+
+  return (
+    <section
+      aria-labelledby="sidebar-radio-heading"
+      className={`flex flex-col border-t-2 border-[#2a3129] bg-[#0a0d0a] shrink-0 transition-all ${
+        radioExpanded ? 'h-[48%] border-t-[#eab042]/70' : 'h-[126px]'
+      }`}
+    >
+      <header className="px-3 py-1.5 bg-[#0d110d] border-b border-[#222821] flex items-center justify-between gap-2 text-[9.5px] font-mono uppercase tracking-[0.12em] text-[#9ca698] shrink-0">
+        <h2 id="sidebar-radio-heading" className="text-[#eab042] font-bold">
+          RÁDIO // {radioExpanded ? 'LOG COMPLETO' : 'AO VIVO'}
+        </h2>
+        <button
+          type="button"
+          aria-expanded={radioExpanded}
+          onClick={() => setRadioExpanded((v) => !v)}
+          className="text-[#eab042] hover:underline font-bold cursor-pointer"
+        >
+          {radioExpanded ? '[RECOLHER ▼]' : '[EXPANDIR ▲]'}
+        </button>
+      </header>
+
+      {radioExpanded && (
+        <div
+          role="group"
+          aria-label="Filtrar log do rádio"
+          className="px-2.5 py-1.5 border-b border-[#1d231d] grid grid-cols-4 gap-1 font-mono text-[9.5px] shrink-0 bg-[#0c0f0c]"
+        >
+          {[['all', 'TUDO'], ['danger', 'CRÍT'], ['warning', 'ALRT'], ['success', 'OK']].map(([id, lbl]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={radioFilter === id}
+              onClick={() => setRadioFilter(id)}
+              className={`py-0.5 border cursor-pointer ${
+                radioFilter === id
+                  ? 'bg-[#eab042] border-[#eab042] text-[#090b09] font-black'
+                  : 'border-[#2b322a] text-[#9ca698] hover:border-[#495247]'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <ol
+        aria-live="polite"
+        className={`${ui.scrollThin} flex-1 min-h-0 overflow-y-auto px-3 py-1.5 space-y-1 text-[10.5px] font-mono`}
+      >
+        {displayedLogs.length === 0 ? (
+          <li className="text-[#788274] py-2 text-center">Sem eventos neste filtro.</li>
+        ) : (
+          displayedLogs.map((ev) => (
+            <li
+              key={ev.id}
+              className={`${radioExpanded ? 'leading-snug' : 'truncate'} ${
+                ev.severity === 'danger' ? 'text-[#f2958d]'
+                : ev.severity === 'success' ? 'text-[#8be097]'
+                : ev.severity === 'warning' ? 'text-[#f2cb77]'
+                : 'text-[#b8c2b5]'
+              }`}
+            >
+              <time className="text-[#788274] mr-1.5">[{ev.ts}]</time>
+              {ev.message}
+            </li>
+          ))
+        )}
+      </ol>
+    </section>
+  );
+});
+
+function MapTab({
   view,
   edges,
   config,
@@ -115,17 +456,19 @@ export default function MapTab({
   onOpenTab,
   focusSectorId = null,
   onConsumeFocusSector = null,
+  isActive = true,
+  overlayOpen = false,
 }) {
   const { me, opponents, sectors: sectorsMap, myTasks, requests, knownTreasureSectorId, logs } = view;
-  const sectors = Object.values(sectorsMap);
+  const sectors = useMemo(() => Object.values(sectorsMap), [sectorsMap]);
 
   const [selectedId, setSelectedId] = useState(sectors[0]?.id);
   const [chosenHunters, setChosenHunters] = useState([]);
   const [manualOverride, setManualOverride] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [radioExpanded, setRadioExpanded] = useState(false);
-  const [radioFilter, setRadioFilter] = useState('all');
+  const drawerDialogRef = useRef(null);
   const [suspectCursor, setSuspectCursor] = useState(0);
+  const selectedIdRef = useRef(selectedId);
 
   // Câmera tátil (Zoom & Pan puro em coordenadas SVG)
   const [camera, setCamera] = useState({ zoom: 1, panX: 0, panY: 0 });
@@ -209,6 +552,7 @@ export default function MapTab({
   }, [view.teamCount, selectedId]);
 
   const sector = sectorsMap[selectedId] || sectors[0];
+  selectedIdRef.current = sector?.id;
   const tierInfo = config.sectorTiers[String(sector.tier)];
 
   // Wheel zoom (desktop) sem causar scroll acidental na página
@@ -304,15 +648,33 @@ export default function MapTab({
     }
   };
 
-  const handleSectorTap = (sId) => {
-    if (suppressNextTapRef.current) return;
-    if (sId === sector.id && typeof window !== 'undefined' && window.innerWidth < 1024) {
-      // Segundo toque no mesmo setor no mobile abre os detalhes completos!
-      setMobileDrawerOpen(true);
-      return;
-    }
-    selectSector(sId);
-  };
+  const handleSectorTap = useCallback(
+    (sId) => {
+      if (suppressNextTapRef.current) return;
+      if (sId === selectedIdRef.current && typeof window !== 'undefined' && window.innerWidth < 1024) {
+        // Segundo toque no mesmo setor no mobile abre os detalhes completos!
+        setMobileDrawerOpen(true);
+        return;
+      }
+      selectSector(sId);
+    },
+    [selectSector]
+  );
+
+  const handleSectorKeySelect = useCallback(
+    (sId) => {
+      selectSector(sId);
+    },
+    [selectSector]
+  );
+
+  const handleCloseMobile = useCallback(() => {
+    setMobileDrawerOpen(false);
+  }, []);
+
+  useFocusTrap(drawerDialogRef, mobileDrawerOpen && !overlayOpen, {
+    onEscape: handleCloseMobile,
+  });
 
   const viewBox = useMemo(() => {
     const w = baseBounds.width / camera.zoom;
@@ -377,15 +739,13 @@ export default function MapTab({
   const clues = useMemo(() => analyzeTreasureClues(sectorsMap), [sectorsMap]);
   const suspectList = useMemo(() => sectors.filter((s) => clues.suspectIds.has(s.id)), [sectors, clues]);
 
-  // Atalhos de teclado: [T] Tesouro, [S] Cerco, [Esc] fecha drawer mobile
+  // Atalhos de teclado ativos apenas quando a aba MAPA está visível e sem modais/overlays abertos
   useEffect(() => {
+    if (!isActive || overlayOpen || mobileDrawerOpen || Boolean(me.activeModal)) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape') {
-        setMobileDrawerOpen(false);
-        return;
-      }
-      if (me.activeModal) return;
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
       const k = e.key.toLowerCase();
       if (k === 't' && knownTreasureSectorId && sectorsMap[knownTreasureSectorId]) {
         selectSector(knownTreasureSectorId, { center: true });
@@ -395,19 +755,31 @@ export default function MapTab({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [Boolean(me.activeModal), knownTreasureSectorId, myUnderSiegeSectors, sectorsMap, selectSector]);
+  }, [isActive, overlayOpen, mobileDrawerOpen, Boolean(me.activeModal), knownTreasureSectorId, myUnderSiegeSectors, sectorsMap, selectSector]);
 
   const teamMeta = useMemo(() => {
     const map = { [me.teamId]: { codename: me.codename, color: me.color } };
     for (const opp of opponents) map[opp.teamId] = { codename: opp.codename, color: opp.color };
     return map;
-  }, [me, opponents]);
+  }, [me.teamId, me.codename, me.color, opponents]);
 
-  const ownerColor = (ownerTeamId) =>
-    !ownerTeamId ? '#3f493e' : teamMeta[ownerTeamId]?.color || '#de5246';
+  const ownerColor = useCallback(
+    (ownerTeamId) => (!ownerTeamId ? '#3f493e' : teamMeta[ownerTeamId]?.color || '#de5246'),
+    [teamMeta]
+  );
 
-  const ownerLabel = (ownerTeamId) =>
-    !ownerTeamId ? 'NEUTRO' : (teamMeta[ownerTeamId]?.codename || 'RIVAL').toUpperCase();
+  const ownerLabel = useCallback(
+    (ownerTeamId) => (!ownerTeamId ? 'NEUTRO' : (teamMeta[ownerTeamId]?.codename || 'RIVAL').toUpperCase()),
+    [teamMeta]
+  );
+
+  const scanBySectorId = useMemo(() => {
+    const map = {};
+    for (const t of myTasks) {
+      if (t.type === TASK_TYPE.SCAN && t.sectorId) map[t.sectorId] = t;
+    }
+    return map;
+  }, [myTasks]);
 
   const selectedNeighbors = useMemo(() => new Set(sector.neighbors || []), [sector.id, view.teamCount]);
   const neighborObjects = useMemo(
@@ -424,6 +796,18 @@ export default function MapTab({
   const isMySector = sector.ownerTeamId === me.teamId;
   const isNeutral = !sector.ownerTeamId;
 
+  const isFrontierSector = useMemo(
+    () => isSectorFrontierForTeam({ sectorsMap, sectorId: sector.id, teamId: me.teamId }),
+    [sectorsMap, sector.id, me.teamId]
+  );
+
+  const districtSynergies = useMemo(
+    () =>
+      me.districtSynergies ||
+      getActiveDistrictSynergies({ sectorsMap, teamId: me.teamId, config }),
+    [me.districtSynergies, sectorsMap, me.teamId, config]
+  );
+
   const enemyOwnerObj = isEnemySector
     ? opponents.find((o) => o.teamId === sector.ownerTeamId) || null
     : null;
@@ -435,6 +819,7 @@ export default function MapTab({
           defenderPower: Math.max(1, sector.garrisonPower),
           hasAssaultDoctrine: me.upgrades.includes('assault_doctrine'),
           defenderHasFortification: Boolean(enemyOwnerObj?.hasFortification),
+          isFrontier: isFrontierSector,
           config,
         })
       : null;
@@ -454,12 +839,12 @@ export default function MapTab({
   const allPrepsDone = me.completedPreps.length >= config.treasure.prepTasks.length;
   const vaultStep = !me.treasureFound ? 1 : !me.treasureLocked ? 2 : !allPrepsDone ? 3 : 4;
 
-  const toggleHunter = (id) => {
+  const toggleHunter = useCallback((id) => {
     setManualOverride(true);
     setChosenHunters((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
+  }, []);
 
-  const applyAutoSelect = () => {
+  const applyAutoSelect = useCallback(() => {
     setManualOverride(false);
     setChosenHunters(
       autoSelectHunters({
@@ -470,36 +855,18 @@ export default function MapTab({
         myTeamId: me.teamId,
       })
     );
-  };
+  }, [sector, idleHunters, config, me.teamId]);
 
-  const clearSelection = () => {
+  const clearSelection = useCallback(() => {
     setManualOverride(true);
     setChosenHunters([]);
-  };
+  }, []);
 
   const cycleSuspect = () => {
     if (!suspectList.length) return;
     const next = suspectList[suspectCursor % suspectList.length];
     selectSector(next.id, { center: true });
     setSuspectCursor((c) => c + 1);
-  };
-
-  const getClueTag = (s) => {
-    if (s.scanStatus === SCAN_STATUS.CONFIRMED) return { text: '★ TESOURO', bg: '#de5246', fg: '#090b09' };
-    if (s.scanStatus === SCAN_STATUS.RESIDUAL) return { text: '▲ SINAL', bg: '#eab042', fg: '#090b09' };
-    if (s.scanStatus === SCAN_STATUS.NEGATIVE) return { text: '∅ VAZIO', bg: '#242a23', fg: '#9ca698' };
-    if (clues.suspectIds.has(s.id)) return { text: '? SUSPEITO', bg: '#f3c65f', fg: '#090b09' };
-    if (clues.ruledOutIds.has(s.id)) return { text: '× DESC.', bg: '#151915', fg: '#788274' };
-    return null;
-  };
-
-  const nodeFill = (s) => {
-    if (s.scanStatus === SCAN_STATUS.CONFIRMED) return '#2f1013';
-    if (s.scanStatus === SCAN_STATUS.RESIDUAL) return '#2b200b';
-    if (clues.suspectIds.has(s.id)) return '#231c0b';
-    if (s.ownerTeamId === me.teamId) return '#102114';
-    if (s.ownerTeamId) return '#1b1514';
-    return '#101410';
   };
 
   const neutralCost = config.territory.neutralCaptureCost;
@@ -635,46 +1002,101 @@ export default function MapTab({
     };
   })();
 
-  const inspectorProps = {
-    view,
-    config,
-    sector,
-    tierInfo,
-    tierColor: TIER_COLOR[sector.tier],
-    zoneLabel: ZONE_META[sector.zone]?.label || 'SETOR TÁTICO',
-    ownerColor,
-    ownerLabel,
-    clues,
-    suspectList,
-    treasureSector,
-    ownsTreasure,
-    allPrepsDone,
-    vaultStep,
-    isRecovering,
-    isNeutral,
-    isEnemySector,
-    isMySector,
-    idleHunters,
-    injuredHunters,
-    stationedHere,
-    selectedSquad,
-    selectedPower,
-    chosenHunters,
-    firstIdle,
-    siegePreview,
-    incomingSiegeHere,
-    myTasks,
-    contractsOnSelected,
-    neighborObjects,
-    reasons,
-    primaryOwnAction,
-    sendAction,
-    selectSector,
-    toggleHunter,
-    applyAutoSelect,
-    clearSelection,
-    onOpenTab,
-  };
+  const inspectorContext = useMemo(
+    () => ({
+      me,
+      config,
+      isRecovering,
+      myTasks,
+      contractsOnSelected,
+      neighborObjects,
+      reasons,
+      primaryOwnAction,
+      districtSynergies,
+    }),
+    [me, config, isRecovering, myTasks, contractsOnSelected, neighborObjects, reasons, primaryOwnAction, districtSynergies]
+  );
+
+  const inspectorVault = useMemo(
+    () => ({
+      clues,
+      suspectList,
+      treasureSector,
+      ownsTreasure,
+      allPrepsDone,
+      vaultStep,
+    }),
+    [clues, suspectList, treasureSector, ownsTreasure, allPrepsDone, vaultStep]
+  );
+
+  const inspectorSectorInfo = useMemo(
+    () => ({
+      sector,
+      tierInfo,
+      tierColor: TIER_COLOR[sector.tier],
+      zoneLabel: ZONE_META[sector.zone]?.label || 'SETOR TÁTICO',
+      isNeutral,
+      isEnemySector,
+      isMySector,
+      isFrontier: isFrontierSector,
+      siegePreview,
+      incomingSiegeHere,
+      activeSiegesHere,
+      mySiegeHere,
+      ownerColor,
+      ownerLabel,
+    }),
+    [
+      sector,
+      tierInfo,
+      isNeutral,
+      isEnemySector,
+      isMySector,
+      isFrontierSector,
+      siegePreview,
+      incomingSiegeHere,
+      activeSiegesHere,
+      mySiegeHere,
+      ownerColor,
+      ownerLabel,
+    ]
+  );
+
+  const inspectorSquad = useMemo(
+    () => ({
+      idleHunters,
+      injuredHunters,
+      stationedHere,
+      selectedSquad,
+      selectedPower,
+      chosenHunters,
+      firstIdle,
+    }),
+    [idleHunters, injuredHunters, stationedHere, selectedSquad, selectedPower, chosenHunters, firstIdle]
+  );
+
+  const inspectorHandlers = useMemo(
+    () => ({
+      sendAction,
+      selectSector,
+      toggleHunter,
+      applyAutoSelect,
+      clearSelection,
+      onOpenTab,
+    }),
+    [sendAction, selectSector, toggleHunter, applyAutoSelect, clearSelection, onOpenTab]
+  );
+
+  const inspectorProps = useMemo(
+    () => ({
+      context: inspectorContext,
+      vault: inspectorVault,
+      sectorInfo: inspectorSectorInfo,
+      squad: inspectorSquad,
+      handlers: inspectorHandlers,
+    }),
+    [inspectorContext, inspectorVault, inspectorSectorInfo, inspectorSquad, inspectorHandlers]
+  );
 
   return (
     <div className="flex flex-col lg:grid lg:grid-cols-[1fr_350px] gap-2 sm:gap-2.5 h-full min-h-0">
@@ -735,6 +1157,16 @@ export default function MapTab({
                 ? SUSPEITOS ({suspectList.length})
               </button>
             )}
+
+            {districtSynergies.activeZones.map((dz) => (
+              <span
+                key={dz.zone}
+                title={`${dz.label}: ${dz.effect}`}
+                className="px-1.5 py-0.5 bg-[#122216] border border-[#43824d] text-[#8be097] text-[9.5px] font-bold shrink-0"
+              >
+                ◆ {dz.shortLabel}
+              </span>
+            ))}
           </div>
 
           <div className="hidden md:flex items-center gap-2.5 text-[9.5px] shrink-0">
@@ -834,15 +1266,15 @@ export default function MapTab({
               const isNeighborEdge = e.fromId === sector.id || e.toId === sector.id;
 
               return (
-                <line
+                <MapEdge
                   key={e.key}
-                  x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-                  pointerEvents="none"
-                  stroke={isHint ? '#eab042' : isContractRoute ? '#53b0be' : isNeighborEdge ? '#b9b2a1' : '#252d25'}
-                  strokeWidth={isHint ? 3.2 : isContractRoute ? 2.8 : isNeighborEdge ? 2.4 : 1.4}
-                  strokeDasharray={isHint ? '8 5' : isContractRoute ? '6 5' : undefined}
-                  opacity={isHint || isContractRoute || isNeighborEdge ? 0.95 : 0.45}
-                  className={isHint || isContractRoute ? ui.routeFlow : undefined}
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  isHint={isHint}
+                  isContractRoute={isContractRoute}
+                  isNeighborEdge={isNeighborEdge}
                 />
               );
             })}
@@ -862,156 +1294,53 @@ export default function MapTab({
 
             {/* Nós dos Setores */}
             {sectors.map((s) => {
-              const isSelected = s.id === sector.id;
-              const isNeighbor = selectedNeighbors.has(s.id);
-              const clue = getClueTag(s);
-              const isSuspect = clues.suspectIds.has(s.id);
-              const isContractTarget = contractSectorIds.has(s.id);
-              const hasSiege = (s.activeSieges || []).length > 0;
-              const topSiege = hasSiege ? s.activeSieges[0] : null;
+              const sieges = s.activeSieges || [];
+              const topSiege =
+                sieges.length > 0
+                  ? [...sieges].sort((a, b) => a.remaining - b.remaining)[0]
+                  : null;
+              const hasReclash = sieges.some((sg) => (sg.reclashCount || 0) > 0);
               const topCapture = (s.publicCaptures || [])[0] || null;
-              const myScanHere = myTasks.find((t) => t.type === TASK_TYPE.SCAN && t.sectorId === s.id);
-              const tierCol = TIER_COLOR[s.tier];
-              const incomeVal = config.sectorTiers[String(s.tier)].minerIncome;
-
-              const isImportant =
-                isSelected ||
-                isNeighbor ||
-                hasSiege ||
-                isSuspect ||
-                isContractTarget ||
-                s.scanStatus === SCAN_STATUS.CONFIRMED ||
-                Boolean(topCapture);
-              const nodeOpacity = isImportant ? 1 : 0.68;
-
-              let barPct = 0;
-              let barColor = null;
-              if (topSiege) {
-                barPct = Math.round(((topSiege.totalSeconds - topSiege.remaining) / Math.max(1, topSiege.totalSeconds)) * 100);
-                barColor = '#de5246';
-              } else if (topCapture) {
-                barPct = Math.round(((topCapture.totalSeconds - topCapture.remaining) / Math.max(1, topCapture.totalSeconds)) * 100);
-                barColor = topCapture.color;
-              } else if (myScanHere) {
-                barPct = Math.round(((myScanHere.totalSeconds - myScanHere.remaining) / Math.max(1, myScanHere.totalSeconds)) * 100);
-                barColor = '#eab042';
-              }
+              const myScanHere = scanBySectorId[s.id] || null;
 
               return (
-                <g
+                <SectorNode
                   key={s.id}
-                  transform={`translate(${s.x}, ${s.y})`}
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={isSelected}
-                  aria-label={`${s.name}, nível ${s.tier}, ${ownerLabel(s.ownerTeamId)}, poder ${s.garrisonPower}`}
-                  onClick={() => handleSectorTap(s.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      selectSector(s.id);
-                    }
-                  }}
-                  opacity={nodeOpacity}
-                  className="cursor-pointer focus:outline-none transition-opacity duration-150"
-                >
-                  {(hasSiege || s.scanStatus === SCAN_STATUS.CONFIRMED) && (
-                    <polygon
-                      points="-80,-39 70,-39 80,-29 80,39 -80,39"
-                      fill="none"
-                      stroke="#de5246"
-                      strokeWidth={hasSiege ? 3 : 2.2}
-                      className={ui.siegePulse}
-                    />
-                  )}
-
-                  {/* Área de toque ampliada invisível para facilitar o clique em celulares e tablets */}
-                  <rect x="-86" y="-44" width="172" height="88" fill="transparent" />
-
-                  <polygon
-                    points="-76,-35 66,-35 76,-25 76,35 -76,35"
-                    fill={nodeFill(s)}
-                    stroke={hasSiege || s.scanStatus === SCAN_STATUS.CONFIRMED ? '#de5246' : isSuspect ? '#eab042' : ownerColor(s.ownerTeamId)}
-                    strokeWidth={s.ownerTeamId || hasSiege || isSuspect ? 2.4 : 1.3}
-                  />
-
-                  <rect x="-76" y="-35" width="5" height="70" fill={tierCol} />
-
-                  <g transform="translate(-65, -26)">
-                    {Array.from({ length: 4 }, (_, i) => (
-                      <rect key={i} x={i * 6} y="0" width="4" height="4" fill={i < s.tier ? tierCol : '#222821'} />
-                    ))}
-                  </g>
-
-                  {isContractTarget && (
-                    <g transform="translate(-32, -24)">
-                      <text fill="#eab042" fontSize="11" fontFamily="monospace" fontWeight="900">◈</text>
-                    </g>
-                  )}
-
-                  <text x="2" y="-5" textAnchor="middle" fill="#f0eadc" fontSize="12.5" fontWeight="700">
-                    {s.name}
-                  </text>
-
-                  {topSiege ? (
-                    <text x="2" y="14" textAnchor="middle" fill="#f2958d" fontSize="10.5" fontFamily="monospace" fontWeight="900">
-                      CERCO P{topSiege.attackerPower}v{topSiege.defenderPower} • {topSiege.remaining}s
-                    </text>
-                  ) : topCapture ? (
-                    <text x="2" y="14" textAnchor="middle" fill={topCapture.color} fontSize="10.5" fontFamily="monospace" fontWeight="800">
-                      {topCapture.codename.slice(0, 6).toUpperCase()} • {topCapture.remaining}s
-                    </text>
-                  ) : myScanHere ? (
-                    <text x="2" y="14" textAnchor="middle" fill="#eab042" fontSize="10.5" fontFamily="monospace" fontWeight="800">
-                      SCAN • {myScanHere.remaining}s
-                    </text>
-                  ) : s.ownerTeamId ? (
-                    <text x="2" y="14" textAnchor="middle" fill={ownerColor(s.ownerTeamId)} fontSize="11" fontFamily="monospace" fontWeight="800">
-                      {ownerLabel(s.ownerTeamId)} • P{s.garrisonPower}
-                    </text>
-                  ) : (
-                    <text x="2" y="14" textAnchor="middle" fill={tierCol} fontSize="10.5" fontFamily="monospace" fontWeight="700">
-                      +$ {incomeVal}/s
-                    </text>
-                  )}
-
-                  {barColor && (
-                    <g transform="translate(-70, 25)">
-                      <rect x="0" y="0" width="140" height="4" fill="#1b201b" />
-                      <rect x="0" y="0" width={Math.max(6, (140 * barPct) / 100)} height="4" fill={barColor} />
-                    </g>
-                  )}
-
-                  {clue && (
-                    <g transform="translate(0, 34)">
-                      <rect x="-50" y="-8" width="100" height="15" fill={clue.bg} stroke="#090b09" strokeWidth="1.2" />
-                      <text y="3" textAnchor="middle" fill={clue.fg} fontSize="9" fontFamily="monospace" fontWeight="900">
-                        {clue.text}
-                      </text>
-                    </g>
-                  )}
-
-                  {s.hasMiner && (
-                    <g transform="translate(62, -23)">
-                      <rect
-                        x="-8.5" y="-8.5" width="17" height="17"
-                        fill={(s.minerDisabledSeconds || 0) > 0 ? '#3a2322' : s.ownerTeamId === me.teamId ? '#62c370' : '#eab042'}
-                        stroke={(s.minerDisabledSeconds || 0) > 0 ? '#de5246' : '#090b09'}
-                        strokeWidth="1.4"
-                      />
-                      <text y="3.5" textAnchor="middle" fill={(s.minerDisabledSeconds || 0) > 0 ? '#f2958d' : '#090b09'} fontSize="11" fontFamily="monospace" fontWeight="900">
-                        {(s.minerDisabledSeconds || 0) > 0 ? '×' : '$'}
-                      </text>
-                    </g>
-                  )}
-
-                  {s.shieldSeconds > 0 && (
-                    <g transform="translate(42, -23)">
-                      <rect x="-8.5" y="-8.5" width="17" height="17" fill="#53b0be" stroke="#090b09" strokeWidth="1.4" />
-                      <text y="3.5" textAnchor="middle" fill="#090b09" fontSize="10" fontFamily="monospace" fontWeight="900">E</text>
-                    </g>
-                  )}
-                </g>
+                  id={s.id}
+                  name={s.name}
+                  tier={s.tier}
+                  x={s.x}
+                  y={s.y}
+                  ownerTeamId={s.ownerTeamId}
+                  ownerColorHex={ownerColor(s.ownerTeamId)}
+                  ownerText={ownerLabel(s.ownerTeamId)}
+                  garrisonPower={s.garrisonPower}
+                  hasMiner={Boolean(s.hasMiner)}
+                  minerDisabled={(s.minerDisabledSeconds || 0) > 0}
+                  isMine={s.ownerTeamId === me.teamId}
+                  shieldSeconds={s.shieldSeconds || 0}
+                  isSelected={s.id === sector.id}
+                  isNeighbor={selectedNeighbors.has(s.id)}
+                  scanStatus={s.scanStatus}
+                  isSuspect={clues.suspectIds.has(s.id)}
+                  isRuledOut={clues.ruledOutIds.has(s.id)}
+                  isContractTarget={contractSectorIds.has(s.id)}
+                  siegeCount={sieges.length}
+                  hasReclash={hasReclash}
+                  siegeAttackerPower={topSiege ? topSiege.attackerPower : 0}
+                  siegeDefenderPower={topSiege ? topSiege.defenderPower : 0}
+                  siegeRemaining={topSiege ? topSiege.remaining : 0}
+                  siegeTotal={topSiege ? topSiege.totalSeconds : 0}
+                  captureCodename={topCapture ? topCapture.codename : ''}
+                  captureColor={topCapture ? topCapture.color : ''}
+                  captureRemaining={topCapture ? topCapture.remaining : 0}
+                  captureTotal={topCapture ? topCapture.totalSeconds : 0}
+                  scanRemaining={myScanHere ? myScanHere.remaining : 0}
+                  scanTotal={myScanHere ? myScanHere.totalSeconds : 0}
+                  incomeVal={config.sectorTiers[String(s.tier)].minerIncome}
+                  onTap={handleSectorTap}
+                  onKeySelect={handleSectorKeySelect}
+                />
               );
             })}
           </svg>
@@ -1041,6 +1370,9 @@ export default function MapTab({
             <span style={{ color: TIER_COLOR[sector.tier] }}>N{sector.tier} (+${tierInfo.minerIncome}/s)</span>
             {' • '}
             <span>COFRE {vaultStep}/4</span>
+            {activeSiegesHere.length >= 2 && (
+              <span className="text-[#f2958d] font-black"> • ⚔ DISPUTA {activeSiegesHere.length}×</span>
+            )}
             {selectedPower > 0 && <span className="text-[#eab042]"> • SEL P{selectedPower}</span>}
           </p>
         </div>
@@ -1074,6 +1406,7 @@ export default function MapTab({
           onClick={() => setMobileDrawerOpen(false)}
         >
           <dialog
+            ref={drawerDialogRef}
             open
             id="mobile-sector-drawer"
             aria-modal="true"
@@ -1095,7 +1428,7 @@ export default function MapTab({
               </button>
             </header>
             <div className={`${ui.scrollThin} flex-1 overflow-y-auto`}>
-              <MapInspectorPanel {...inspectorProps} onCloseMobile={() => setMobileDrawerOpen(false)} />
+              <MapInspectorPanel {...inspectorProps} onCloseMobile={handleCloseMobile} />
             </div>
           </dialog>
         </div>
@@ -1110,80 +1443,15 @@ export default function MapTab({
           <MapInspectorPanel {...inspectorProps} />
         </div>
 
-        {/* Rádio / Log ancorado na base da barra lateral direita (mapa 100% livre!) */}
-        <section
-          aria-labelledby="sidebar-radio-heading"
-          className={`flex flex-col border-t-2 border-[#2a3129] bg-[#0a0d0a] shrink-0 transition-all ${
-            radioExpanded ? 'h-[48%] border-t-[#eab042]/70' : 'h-[126px]'
-          }`}
-        >
-          <header className="px-3 py-1.5 bg-[#0d110d] border-b border-[#222821] flex items-center justify-between gap-2 text-[9.5px] font-mono uppercase tracking-[0.12em] text-[#9ca698] shrink-0">
-            <h2 id="sidebar-radio-heading" className="text-[#eab042] font-bold">
-              RÁDIO // {radioExpanded ? 'LOG COMPLETO' : 'AO VIVO'}
-            </h2>
-            <button
-              type="button"
-              aria-expanded={radioExpanded}
-              onClick={() => setRadioExpanded((v) => !v)}
-              className="text-[#eab042] hover:underline font-bold cursor-pointer"
-            >
-              {radioExpanded ? '[RECOLHER ▼]' : '[EXPANDIR ▲]'}
-            </button>
-          </header>
-
-          {radioExpanded && (
-            <div
-              role="group"
-              aria-label="Filtrar log do rádio"
-              className="px-2.5 py-1.5 border-b border-[#1d231d] grid grid-cols-4 gap-1 font-mono text-[9.5px] shrink-0 bg-[#0c0f0c]"
-            >
-              {[['all', 'TUDO'], ['danger', 'CRÍT'], ['warning', 'ALRT'], ['success', 'OK']].map(([id, lbl]) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={radioFilter === id}
-                  onClick={() => setRadioFilter(id)}
-                  className={`py-0.5 border cursor-pointer ${
-                    radioFilter === id
-                      ? 'bg-[#eab042] border-[#eab042] text-[#090b09] font-black'
-                      : 'border-[#2b322a] text-[#9ca698] hover:border-[#495247]'
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <ol
-            aria-live="polite"
-            className={`${ui.scrollThin} flex-1 min-h-0 overflow-y-auto px-3 py-1.5 space-y-1 text-[10.5px] font-mono`}
-          >
-            {(() => {
-              const displayedLogs = radioExpanded
-                ? (radioFilter === 'all' ? logs : logs.filter((l) => l.severity === radioFilter))
-                : logs.slice(0, 8);
-              if (displayedLogs.length === 0) {
-                return <li className="text-[#788274] py-2 text-center">Sem eventos neste filtro.</li>;
-              }
-              return displayedLogs.map((ev) => (
-                <li
-                  key={ev.id}
-                  className={`${radioExpanded ? 'leading-snug' : 'truncate'} ${
-                    ev.severity === 'danger' ? 'text-[#f2958d]'
-                    : ev.severity === 'success' ? 'text-[#8be097]'
-                    : ev.severity === 'warning' ? 'text-[#f2cb77]'
-                    : 'text-[#b8c2b5]'
-                  }`}
-                >
-                  <time className="text-[#788274] mr-1.5">[{ev.ts}]</time>
-                  {ev.message}
-                </li>
-              ));
-            })()}
-          </ol>
-        </section>
+        {/* Rádio / Log isolado e memoizado na base da barra lateral direita */}
+        <SidebarRadioPanel logs={logs} />
       </aside>
     </div>
   );
 }
+
+export default memo(MapTab, (prev, next) => {
+  // Mantém câmera, zoom, setor selecionado, seleção manual e rádio intactos sem re-renderizar oculto
+  if (!prev.isActive && !next.isActive) return true;
+  return false;
+});

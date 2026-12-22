@@ -17,10 +17,12 @@ export default function BountyGameRoot() {
 
   const [screen, setScreen] = useState('LOBBY'); // 'LOBBY' | 'SOLO' | 'ONLINE'
   const [soloRivals, setSoloRivals] = useState(3);
+  const [soloDifficulty, setSoloDifficulty] = useState('NORMAL');
   const [tutorialMode, setTutorialMode] = useState(false);
   const [onlineAdapter, setOnlineAdapter] = useState(null);
   const [activeOnlineRoomId, setActiveOnlineRoomId] = useState(null);
   const adapterRef = useRef(null);
+  const lastOnlineRoomSettingsRef = useRef({ maxPlayers: 4, fillBots: true, botDifficulty: 'NORMAL' });
 
   const disposeAdapter = useCallback(() => {
     if (adapterRef.current) {
@@ -34,6 +36,12 @@ export default function BountyGameRoot() {
     const room = runningSession?.room;
     const me = runningSession?.myPlayer;
     if (!room || !me?.channelKey) return;
+
+    lastOnlineRoomSettingsRef.current = {
+      maxPlayers: room.maxPlayers || 4,
+      fillBots: typeof room.fillBots === 'boolean' ? room.fillBots : true,
+      botDifficulty: room.botDifficulty || 'NORMAL',
+    };
 
     const client = getSupabaseBrowserClient();
     const adapter = createOnlineAdapter({
@@ -76,10 +84,11 @@ export default function BountyGameRoot() {
     };
   }, []);
 
-  const handleStartSolo = (rivalCount) => {
+  const handleStartSolo = (rivalCount, botDifficulty = 'NORMAL') => {
     disposeAdapter();
     setTutorialMode(false);
     setSoloRivals(rivalCount);
+    setSoloDifficulty(botDifficulty || 'NORMAL');
     setScreen('SOLO');
   };
 
@@ -87,6 +96,7 @@ export default function BountyGameRoot() {
     disposeAdapter();
     setTutorialMode(true);
     setSoloRivals(1); // 1R = mapa compacto de 12 setores ideal para aprender!
+    setSoloDifficulty('NORMAL');
     setScreen('SOLO');
   };
 
@@ -99,6 +109,15 @@ export default function BountyGameRoot() {
     setScreen('LOBBY');
   };
 
+  const handleRematchOnline = async () => {
+    disposeAdapter();
+    setTutorialMode(false);
+    setActiveOnlineRoomId(null);
+    lobby.clearSession();
+    setScreen('LOBBY');
+    await lobby.createRoom(lastOnlineRoomSettingsRef.current);
+  };
+
   if (screen === 'SOLO') {
     return (
       <TabletShell
@@ -107,6 +126,7 @@ export default function BountyGameRoot() {
         humanCodename={auth.profile?.nickname || 'Guilda'}
         humanColor={auth.profile?.avatar_color || '#62c370'}
         initialRivalCount={soloRivals}
+        initialBotDifficulty={soloDifficulty}
         tutorialMode={tutorialMode}
         onExitMatch={handleExitToLobby}
       />
@@ -122,6 +142,7 @@ export default function BountyGameRoot() {
         humanColor={auth.profile?.avatar_color || '#62c370'}
         tutorialMode={false}
         onExitMatch={handleExitToLobby}
+        onRematchOnline={handleRematchOnline}
       />
     );
   }

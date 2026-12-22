@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useGameAuth, GUILD_COLORS } from '../../../hooks/useGameAuth.js';
-import ui from '../../../games/bounty-tablet/components/fieldDeck.module.css';
+import GuildColorPicker from '../../../components/jogos/GuildColorPicker';
+import ui from '../../../components/jogos/terminalTheme.module.css';
 
 export default function JogosLoginPage() {
   const { configured, loading, user, profile, authError, signIn, signUp, updateProfile, signOut } = useGameAuth();
@@ -141,32 +142,11 @@ export default function JogosLoginPage() {
                 />
               </div>
 
-              <fieldset className="space-y-1.5 border-0 p-0 m-0">
-                <legend className="text-[10.5px] font-mono uppercase text-[#9ca698] font-bold mb-1.5">
-                  Cor da Guilda
-                </legend>
-                <div className="flex flex-wrap gap-2">
-                  {GUILD_COLORS.map((c) => {
-                    const selected = avatarColor === c.hex;
-                    return (
-                      <button
-                        key={c.hex}
-                        type="button"
-                        title={c.label}
-                        aria-label={`${c.label}${selected ? ' (selecionada)' : ''}`}
-                        aria-pressed={selected}
-                        onClick={() => setAvatarColor(c.hex)}
-                        className={`w-11 h-11 border-2 flex items-center justify-center font-mono text-sm font-black text-[#090b09] cursor-pointer touch-manipulation ${
-                          selected ? 'border-[#f0eadc] scale-105' : 'border-[#252b24] opacity-80 hover:opacity-100'
-                        }`}
-                        style={{ backgroundColor: c.hex }}
-                      >
-                        {selected ? '✓' : ''}
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
+              <GuildColorPicker
+                colors={GUILD_COLORS}
+                selectedColor={avatarColor}
+                onSelect={setAvatarColor}
+              />
 
               <button
                 type="submit"
@@ -250,32 +230,11 @@ export default function JogosLoginPage() {
                       />
                     </div>
 
-                    <fieldset className="space-y-1.5 border-0 p-0 m-0">
-                      <legend className="text-[10.5px] font-mono uppercase text-[#9ca698] font-bold mb-1.5">
-                        Cor da Guilda
-                      </legend>
-                      <div className="flex flex-wrap gap-2">
-                        {GUILD_COLORS.map((c) => {
-                          const selected = avatarColor === c.hex;
-                          return (
-                            <button
-                              key={c.hex}
-                              type="button"
-                              title={c.label}
-                              aria-label={`${c.label}${selected ? ' (selecionada)' : ''}`}
-                              aria-pressed={selected}
-                              onClick={() => setAvatarColor(c.hex)}
-                              className={`w-11 h-11 border-2 flex items-center justify-center font-mono text-sm font-black text-[#090b09] cursor-pointer touch-manipulation ${
-                                selected ? 'border-[#f0eadc] scale-105' : 'border-[#252b24] opacity-80 hover:opacity-100'
-                              }`}
-                              style={{ backgroundColor: c.hex }}
-                            >
-                              {selected ? '✓' : ''}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </fieldset>
+                    <GuildColorPicker
+                      colors={GUILD_COLORS}
+                      selectedColor={avatarColor}
+                      onSelect={setAvatarColor}
+                    />
                   </>
                 )}
 

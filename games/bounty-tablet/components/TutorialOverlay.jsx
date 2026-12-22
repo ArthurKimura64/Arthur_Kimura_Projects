@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useFocusTrap } from '../hooks/useFocusTrap.js';
 import {
   TUTORIAL_STEPS,
   isTutorialStepComplete,
@@ -32,6 +33,9 @@ export default function TutorialOverlay({
     }
   }, []);
   const [guideOpen, setGuideOpen] = useState(false);
+  const guideDialogRef = useRef(null);
+
+  useFocusTrap(guideDialogRef, guideOpen, { onEscape: () => setGuideOpen(false) });
 
   const step = TUTORIAL_STEPS[stepIndex] || TUTORIAL_STEPS[0];
   const isStepDone = completedIds.includes(step.id);
@@ -285,6 +289,7 @@ export default function TutorialOverlay({
           onClick={() => setGuideOpen(false)}
         >
           <dialog
+            ref={guideDialogRef}
             open
             aria-modal="true"
             aria-labelledby="tutorial-guide-title"

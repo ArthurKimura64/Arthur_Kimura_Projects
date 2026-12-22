@@ -7,6 +7,7 @@ import { getRoomLobbyTopic } from '../../../lib/supabase/realtimeBroadcast.js';
 // Hook do Lobby Online: cria/entra em salas, sincroniza Sala de Espera via Supabase Realtime
 // e detecta automaticamente partidas em andamento para reconexão após F5.
 export function useBountyLobby({ user, configured }) {
+  const userId = user?.id || null;
   const [openRooms, setOpenRooms] = useState([]);
   const [activeSession, setActiveSession] = useState(null);
   const [session, setSession] = useState(null); // { room, players, myPlayer }
@@ -50,7 +51,7 @@ export function useBountyLobby({ user, configured }) {
   }, []);
 
   const refreshRooms = useCallback(async () => {
-    if (!configured || !user) {
+    if (!configured || !userId) {
       setOpenRooms([]);
       setActiveSession(null);
       return;
@@ -67,23 +68,23 @@ export function useBountyLobby({ user, configured }) {
     } else {
       setError(res.error?.message || 'Não foi possível listar salas.');
     }
-  }, [configured, user, authedCall]);
+  }, [configured, userId, authedCall]);
 
   useEffect(() => {
-    if (configured && user) {
+    if (configured && userId) {
       refreshRooms();
     } else {
       setOpenRooms([]);
       setActiveSession(null);
       setSession(null);
     }
-  }, [configured, user?.id, refreshRooms]);
+  }, [configured, userId, refreshRooms]);
 
   // Sincronização em tempo real enquanto estiver na Sala de Espera (LOBBY)
   const lobbyRoomId = session?.room?.status === 'LOBBY' ? session.room.id : null;
 
   useEffect(() => {
-    if (!lobbyRoomId || !configured || !user) return undefined;
+    if (!lobbyRoomId || !configured || !userId) return undefined;
 
     const client = getSupabaseBrowserClient();
     let cancelled = false;
@@ -112,7 +113,7 @@ export function useBountyLobby({ user, configured }) {
           if (!payload?.room) return;
           setSession((prev) => {
             if (!prev || prev.room.id !== payload.room.id) return prev;
-            const meInList = (payload.players || []).find((p) => !p.isBot && p.userId === user.id);
+            const meInList = (payload.players || []).find((p) => !p.isBot && p.userId === userId);
             return {
               ...prev,
               room: { ...prev.room, ...payload.room },
@@ -121,7 +122,7 @@ export function useBountyLobby({ user, configured }) {
                 ? {
                     ...prev.myPlayer,
                     isReady: meInList ? Boolean(meInList.isReady) : prev.myPlayer.isReady,
-                    isHost: payload.room.hostUserId === user.id,
+                    isHost: payload.room.hostUserId === userId,
                   }
                 : null,
             };
@@ -161,14 +162,14 @@ export function useBountyLobby({ user, configured }) {
         try { client.removeChannel(lobbyChannel); } catch {}
       }
     };
-  }, [lobbyRoomId, configured, user?.id, authedCall, refreshRooms]);
+  }, [lobbyRoomId, configured, userId, authedCall, refreshRooms]);
 
-  const createRoom = useCallback(async ({ maxPlayers = 4, fillBots = true } = {}) => {
+  const createRoom = useCallback(async ({ maxPlayers = 4, fillBots = true, botDifficulty = 'NORMAL' } = {}) => {
     setBusy(true);
     setError(null);
     const res = await authedCall('/rooms', {
       method: 'POST',
-      body: { maxPlayers, fillBots },
+      body: { maxPlayers, fillBots, botDifficulty },
     });
     setBusy(false);
 
@@ -234,14 +235,16 @@ export function useBountyLobby({ user, configured }) {
     });
   }, [authedCall]);
 
-  const updateRoomSettings = useCallback(async ({ maxPlayers, fillBots }) => {
+  const updateRoomSettings = useCallback(async ({ maxPlayers, fillBots, botDifficulty }) => {
     const cur = sessionRef.current;
     if (!cur?.room) return;
     setBusy(true);
     setError(null);
+    const body = { roomId: cur.room.id, maxPlayers, fillBots };
+    if (botDifficulty) body.botDifficulty = botDifficulty;
     const res = await authedCall('/rooms/ready', {
       method: 'POST',
-      body: { roomId: cur.room.id, maxPlayers, fillBots },
+      body,
     });
     setBusy(false);
 
@@ -257,22 +260,41 @@ export function useBountyLobby({ user, configured }) {
     });
   }, [authedCall]);
 
-  const leaveRoom = useCallback(async () => {
-    const cur = sessionRef.current;
-    if (!cur?.room) {
+  const leaveRoom = useCallback(async (roomIdOverride = null) => {
+    const targetRoomId = roomIdOverride || sessionRef.current?.room?.id || null;
+    if (!targetRoomId) {
       setSession(null);
-      return;
+      return { ok: true, error: null };
     }
     setBusy(true);
     setError(null);
-    await authedCall('/rooms/ready', {
+    const res = await authedCall('/rooms/ready', {
       method: 'POST',
-      body: { roomId: cur.room.id, leave: true },
+      body: { roomId: targetRoomId, leave: true },
     });
     setBusy(false);
-    setSession(null);
+
+    if (!res.ok) {
+      setError(
+        res.error?.message ||
+          'Não foi possível sair da sala/partida ativa no servidor.'
+      );
+      return { ok: false, error: res.error };
+    }
+
+    if (sessionRef.current?.room?.id === targetRoomId) {
+      setSession(null);
+    }
+    setActiveSession((prev) => (prev?.room?.id === targetRoomId ? null : prev));
     await refreshRooms();
+    return { ok: true, error: null };
   }, [authedCall, refreshRooms]);
+
+  const abandonActiveSession = useCallback(async () => {
+    const activeId = activeSession?.room?.id;
+    if (!activeId) return { ok: true, error: null };
+    return leaveRoom(activeId);
+  }, [activeSession?.room?.id, leaveRoom]);
 
   const startMatch = useCallback(async () => {
     const cur = sessionRef.current;
@@ -325,6 +347,7 @@ export function useBountyLobby({ user, configured }) {
     toggleReady,
     updateRoomSettings,
     leaveRoom,
+    abandonActiveSession,
     startMatch,
     resumeActiveSession,
     clearSession,

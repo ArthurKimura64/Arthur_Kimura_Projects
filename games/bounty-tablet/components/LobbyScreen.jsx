@@ -11,6 +11,27 @@ import {
 } from '../engine/adapters/lobbyHelpers.js';
 import ui from './fieldDeck.module.css';
 
+const BOT_DIFFICULTY_OPTIONS = [
+  {
+    id: 'NORMAL',
+    label: 'NORMAL',
+    short: 'Equilibrado',
+    desc: 'Ritmo padrão (2s), ações sequenciais e reação moderada.',
+  },
+  {
+    id: 'HARD',
+    label: 'DIFÍCIL',
+    short: 'Paralelo',
+    desc: '2× capturas/scans/preparos simultâneos, snipes de corrida e pressão na economia do líder.',
+  },
+  {
+    id: 'VETERAN',
+    label: 'VETERANO',
+    short: 'Ritmo Humano',
+    desc: 'Paralelismo total (3× preparos/scans/capturas), zero hesitação e pressão constante. 100% simétrico.',
+  },
+];
+
 const TUTORIAL_HIGHLIGHTS = [
   '1. Capturar setores neutros e instalar Mineradores ($/s)',
   '2. Triangulação de Pistas (∅ Vazio / ▲ Sinal / ★ Tesouro)',
@@ -40,6 +61,7 @@ export default function LobbyScreen({
     toggleReady,
     updateRoomSettings,
     leaveRoom,
+    abandonActiveSession,
     startMatch,
     resumeActiveSession,
   } = lobby;
@@ -47,17 +69,30 @@ export default function LobbyScreen({
   // Navegação limpa em 3 visões separadas: 'hub' (menu limpo) | 'singleplayer' | 'multiplayer'
   const [hubView, setHubView] = useState('hub');
   const [soloRivals, setSoloRivals] = useState(3);
+  const [soloDifficulty, setSoloDifficulty] = useState('NORMAL');
   const [newMaxPlayers, setNewMaxPlayers] = useState(4);
   const [newFillBots, setNewFillBots] = useState(true);
+  const [newBotDifficulty, setNewBotDifficulty] = useState('NORMAL');
   const [joinCode, setJoinCode] = useState('');
   const [copied, setCopied] = useState(false);
+  const [confirmAbandon, setConfirmAbandon] = useState(false);
   const copyTimerRef = useRef(null);
+
+  useEffect(() => {
+    setConfirmAbandon(false);
+  }, [activeSession?.room?.id]);
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
+
+  const handleConfirmAbandon = async () => {
+    const fn = abandonActiveSession || (() => leaveRoom(activeSession?.room?.id));
+    await fn();
+    setConfirmAbandon(false);
+  };
 
   const handleCopyCode = async (code) => {
     try {
@@ -241,7 +276,13 @@ export default function LobbyScreen({
                       type="button"
                       aria-pressed={room.fillBots}
                       disabled={busy}
-                      onClick={() => updateRoomSettings({ maxPlayers: room.maxPlayers, fillBots: !room.fillBots })}
+                      onClick={() =>
+                        updateRoomSettings({
+                          maxPlayers: room.maxPlayers,
+                          fillBots: !room.fillBots,
+                          botDifficulty: room.botDifficulty || newBotDifficulty,
+                        })
+                      }
                       className={`w-full sm:w-auto min-h-[40px] sm:min-h-[34px] px-3 py-1.5 border text-[11px] font-bold cursor-pointer touch-manipulation ${
                         room.fillBots
                           ? 'bg-[#132416] border-[#62c370] text-[#7cd489]'
@@ -251,6 +292,41 @@ export default function LobbyScreen({
                       BOTS NAS VAGAS: {room.fillBots ? 'ATIVADO' : 'DESATIVADO'}
                     </button>
                   </li>
+
+                  {room.fillBots && (
+                    <li className="flex items-center gap-1.5">
+                      <span className="text-[10.5px] text-[#9ca698] mr-1">IA:</span>
+                      <div role="group" aria-label="Dificuldade dos bots da sala" className="flex gap-1">
+                        {BOT_DIFFICULTY_OPTIONS.map((opt) => {
+                          const active = (room.botDifficulty || 'NORMAL') === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              aria-pressed={active}
+                              disabled={busy}
+                              title={opt.desc}
+                              onClick={() => {
+                                setNewBotDifficulty(opt.id);
+                                updateRoomSettings({
+                                  maxPlayers: room.maxPlayers,
+                                  fillBots: room.fillBots,
+                                  botDifficulty: opt.id,
+                                });
+                              }}
+                              className={`min-h-[40px] sm:min-h-[34px] px-2 py-1 border text-[10.5px] font-bold cursor-pointer disabled:opacity-40 touch-manipulation ${
+                                active
+                                  ? 'bg-[#eab042] border-[#eab042] text-[#090b09]'
+                                  : 'bg-[#101310] border-[#2c332b] text-[#b4bdb0] hover:border-[#eab042]'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </li>
+                  )}
                 </menu>
               ) : (
                 <p className="text-xs font-mono text-[#aeb6aa]">
@@ -383,19 +459,53 @@ export default function LobbyScreen({
                   <strong>{activeSession.myPlayer?.codename}</strong> ({activeSession.players.length} no lobby)
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeSession.room.status === 'RUNNING') {
-                    onEnterRunningSession(activeSession);
-                  } else {
-                    resumeActiveSession();
-                  }
-                }}
-                className={`${ui.cutBtn} w-full sm:w-auto min-h-[44px] px-4 py-2 bg-[#62c370] hover:bg-[#77d484] text-[#090b09] text-xs font-black uppercase cursor-pointer`}
-              >
-                {activeSession.room.status === 'RUNNING' ? 'RECONECTAR PARTIDA →' : 'VOLTAR À SALA →'}
-              </button>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmAbandon(false);
+                    if (activeSession.room.status === 'RUNNING') {
+                      onEnterRunningSession(activeSession);
+                    } else {
+                      resumeActiveSession();
+                    }
+                  }}
+                  className={`${ui.cutBtn} min-h-[44px] px-4 py-2 bg-[#62c370] hover:bg-[#77d484] disabled:opacity-50 text-[#090b09] text-xs font-black uppercase cursor-pointer`}
+                >
+                  {activeSession.room.status === 'RUNNING' ? 'RECONECTAR PARTIDA →' : 'VOLTAR À SALA →'}
+                </button>
+
+                {!confirmAbandon ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setConfirmAbandon(true)}
+                    className="min-h-[44px] px-3 py-2 border border-[#5c2824] bg-[#211010] hover:bg-[#de5246] hover:text-[#090b09] text-[#f2958d] text-[11px] font-bold uppercase cursor-pointer disabled:opacity-50 touch-manipulation"
+                  >
+                    {activeSession.room.status === 'RUNNING' ? 'ABANDONAR' : 'SAIR'}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleConfirmAbandon}
+                      className="flex-1 sm:flex-none min-h-[44px] px-3 py-2 bg-[#de5246] hover:bg-[#eb6357] text-[#090b09] text-[10.5px] font-black uppercase cursor-pointer disabled:opacity-50 touch-manipulation"
+                    >
+                      {busy ? 'SAINDO...' : 'CONFIRMAR'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmAbandon(false)}
+                      className="min-h-[44px] px-2.5 py-2 border border-[#3a4238] bg-[#101310] text-[#b4bdb0] text-[10.5px] font-bold uppercase cursor-pointer touch-manipulation"
+                    >
+                      CANCELAR
+                    </button>
+                  </div>
+                )}
+              </div>
             </aside>
           )}
 
@@ -570,14 +680,52 @@ export default function LobbyScreen({
                       ))}
                     </div>
                   </fieldset>
+
+                  <fieldset className="space-y-2 font-mono border-0 p-0 m-0 pt-1">
+                    <legend className="text-[10px] text-[#9ca698] uppercase font-bold mb-1.5">
+                      Dificuldade da IA (100% simétrica)
+                    </legend>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {BOT_DIFFICULTY_OPTIONS.map((opt) => {
+                        const selected = soloDifficulty === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => setSoloDifficulty(opt.id)}
+                            className={`min-h-[50px] py-1.5 px-1.5 border flex flex-col items-center justify-center gap-0.5 cursor-pointer touch-manipulation ${
+                              selected
+                                ? opt.id === 'VETERAN'
+                                  ? 'bg-[#de5246] border-[#de5246] text-[#090b09]'
+                                  : 'bg-[#eab042] border-[#eab042] text-[#090b09]'
+                                : 'bg-[#0d100d] border-[#2c332b] text-[#b4bdb0] hover:border-[#eab042]'
+                            }`}
+                          >
+                            <span className="text-[10.5px] font-black">{opt.label}</span>
+                            <span
+                              className={`text-[9px] ${
+                                selected ? 'text-[#1b1207] font-bold' : 'text-[#8b9687]'
+                              }`}
+                            >
+                              {opt.short}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[10.5px] text-[#959f90] leading-snug">
+                      {BOT_DIFFICULTY_OPTIONS.find((o) => o.id === soloDifficulty)?.desc}
+                    </p>
+                  </fieldset>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => onStartSolo(soloRivals)}
+                  onClick={() => onStartSolo(soloRivals, soloDifficulty)}
                   className={`${ui.cutBtn} w-full min-h-[48px] py-3 bg-[#eab042] hover:bg-[#f5c45e] text-[#090b09] font-mono text-xs font-black uppercase tracking-wider cursor-pointer`}
                 >
-                  INICIAR CAÇADA SOLO ({soloRivals}R) →
+                  INICIAR CAÇADA SOLO ({soloRivals}R • {BOT_DIFFICULTY_OPTIONS.find((o) => o.id === soloDifficulty)?.label}) →
                 </button>
               </article>
             </div>
@@ -642,6 +790,37 @@ export default function LobbyScreen({
                       <span>PREENCHER VAGAS COM BOTS</span>
                       <span>{newFillBots ? '[SIM]' : '[NÃO]'}</span>
                     </button>
+
+                    {newFillBots && (
+                      <fieldset className="space-y-1.5 border-0 p-0 m-0">
+                        <legend className="text-[10px] text-[#9ca698] uppercase font-bold mb-1">
+                          Dificuldade dos Bots
+                        </legend>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {BOT_DIFFICULTY_OPTIONS.map((opt) => {
+                            const selected = newBotDifficulty === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                aria-pressed={selected}
+                                title={opt.desc}
+                                onClick={() => setNewBotDifficulty(opt.id)}
+                                className={`min-h-[40px] py-1.5 text-[10.5px] font-bold border cursor-pointer touch-manipulation ${
+                                  selected
+                                    ? opt.id === 'VETERAN'
+                                      ? 'bg-[#de5246] border-[#de5246] text-[#090b09]'
+                                      : 'bg-[#eab042] border-[#eab042] text-[#090b09]'
+                                    : 'bg-[#0d100d] border-[#2c332b] text-[#b4bdb0] hover:border-[#eab042]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </fieldset>
+                    )}
                   </div>
                 </div>
 
@@ -660,7 +839,7 @@ export default function LobbyScreen({
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => createRoom({ maxPlayers: newMaxPlayers, fillBots: newFillBots })}
+                    onClick={() => createRoom({ maxPlayers: newMaxPlayers, fillBots: newFillBots, botDifficulty: newBotDifficulty })}
                     className={`${ui.cutBtn} w-full min-h-[48px] py-3 bg-[#eab042] hover:bg-[#f5c45e] disabled:bg-[#1e231e] disabled:text-[#7c8778] text-[#090b09] font-mono text-xs font-black uppercase tracking-wider cursor-pointer disabled:cursor-not-allowed`}
                   >
                     {busy ? 'CRIANDO SALA...' : 'GERAR CÓDIGO E ABRIR SALA →'}

@@ -14,6 +14,8 @@ export function isRequestExpired(req, elapsed) {
 export function requestSignature(req) {
   if (req.kind === 'ROUTE_CONTROL') return `ROUTE:${[...req.sectorIds].sort().join('--')}`;
   if (req.kind === 'RETALIATION') return `RET:${req.targetTeamId}`;
+  if (req.kind === 'DEFENSE_STAND') return 'DEF_STAND';
+  if (req.kind === 'ELITE_MINER') return 'ELITE_MINER';
   return `${req.kind}:${req.sectorId}`;
 }
 
@@ -49,6 +51,14 @@ export function isRequestPossible(req, state, config) {
     return ownsSector || hasUsableHacker || hackerCanSpawnInTime;
   }
 
+  if (req.kind === 'DEFENSE_STAND') {
+    return true;
+  }
+
+  if (req.kind === 'ELITE_MINER') {
+    return Object.values(state.sectors).some((s) => s.tier >= 3);
+  }
+
   return false;
 }
 
@@ -74,6 +84,16 @@ export function isRequestReadyForTeam(req, state, teamId, config) {
     return (req.completedByTeamIds || []).includes(teamId);
   }
 
+  if (req.kind === 'DEFENSE_STAND') {
+    return (req.completedByTeamIds || []).includes(teamId);
+  }
+
+  if (req.kind === 'ELITE_MINER') {
+    return Object.values(state.sectors).some(
+      (s) => s.ownerTeamId === teamId && s.tier >= 3 && s.hasMiner && (s.minerDisabledSeconds || 0) <= 0
+    );
+  }
+
   return false;
 }
 
@@ -85,6 +105,17 @@ export function markRetaliationCompleted({ requests, actorTeamId, victimTeamId, 
     const existing = req.completedByTeamIds || [];
     if (existing.includes(actorTeamId)) return req;
     return { ...req, completedByTeamIds: [...existing, actorTeamId] };
+  });
+}
+
+export function markDefenseCompleted({ requests, defenderTeamId, elapsed }) {
+  if (!defenderTeamId) return requests;
+  return requests.map((req) => {
+    if (req.kind !== 'DEFENSE_STAND') return req;
+    if (isRequestExpired(req, elapsed)) return req;
+    const existing = req.completedByTeamIds || [];
+    if (existing.includes(defenderTeamId)) return req;
+    return { ...req, completedByTeamIds: [...existing, defenderTeamId] };
   });
 }
 
@@ -122,9 +153,16 @@ export function generateValidRequest({ state, world, config, idNum }) {
     const roll = Math.random();
     let candidate = null;
 
-    if (roll < 0.34) {
+    if (roll < 0.28) {
       const target = pick(sectorList);
-      const rawMin = target.tier >= 3 ? 4 : target.tier === 2 ? 2 : 1;
+      const rawMin =
+        target.tier >= 4 && maxTeamTop2 >= 6
+          ? 6
+          : target.tier >= 3
+          ? 4
+          : target.tier === 2
+          ? 2
+          : 1;
       const minPower = Math.min(rawMin, Math.max(2, maxTeamTop2));
       candidate = {
         id: `req_${idNum}`,
@@ -139,7 +177,7 @@ export function generateValidRequest({ state, world, config, idNum }) {
         totalLife: life,
         expiresAt: state.elapsed + life,
       };
-    } else if (roll < 0.62) {
+    } else if (roll < 0.50) {
       const rich = sectorList.filter((s) => s.tier >= 2 && !s.hasMiner);
       const pool = rich.length ? rich : sectorList.filter((s) => !s.hasMiner);
       if (pool.length) {
@@ -160,7 +198,7 @@ export function generateValidRequest({ state, world, config, idNum }) {
           };
         }
       }
-    } else if (roll < 0.84) {
+    } else if (roll < 0.68) {
       const a = pick(sectorList);
       if (a.neighbors.length > 0) {
         const b = state.sectors[pick(a.neighbors)];
@@ -179,7 +217,7 @@ export function generateValidRequest({ state, world, config, idNum }) {
           };
         }
       }
-    } else {
+    } else if (roll < 0.82) {
       const teamsWithSectors = teamIds.filter((tid) => sectorList.some((s) => s.ownerTeamId === tid));
       const hasUsableHacker = (state.hackerOffers || []).some((h) => !h.op.requiresExtracting);
       const targetPool = teamsWithSectors.length ? teamsWithSectors : hasUsableHacker ? teamIds : [];
@@ -193,10 +231,38 @@ export function generateValidRequest({ state, world, config, idNum }) {
           kind: 'RETALIATION',
           client,
           title: `Sabotar ${leader.codename}`,
-          desc: `Envie um Hacker contra ${leader.codename} ou tome 1 setor dele.`,
+          desc: `Envie um Hacker, use Carga de Brecha ou tome 1 setor de ${leader.codename}.`,
           targetTeamId: leaderId,
           completedByTeamIds: [],
           reward: 240,
+          expiresIn: life,
+          totalLife: life,
+          expiresAt: state.elapsed + life,
+        };
+      }
+    } else if (roll < 0.91) {
+      candidate = {
+        id: `req_${idNum}`,
+        kind: 'DEFENSE_STAND',
+        client,
+        title: 'Contenção Ativa',
+        desc: 'Repila 1 invasão territorial ou bloqueie 1 ataque Hacker.',
+        completedByTeamIds: [],
+        reward: 220,
+        expiresIn: life,
+        totalLife: life,
+        expiresAt: state.elapsed + life,
+      };
+    } else {
+      const tier3Cost = config.sectorTiers['3'].minerCost + config.territory.neutralCaptureCost;
+      if (sectorList.some((s) => s.tier >= 3) && avgCredits + avgIncome * (life * 0.5) >= tier3Cost) {
+        candidate = {
+          id: `req_${idNum}`,
+          kind: 'ELITE_MINER',
+          client,
+          title: 'Mineração de Elite',
+          desc: 'Mantenha 1 Minerador ativo em qualquer setor Nív. 3 ou 4.',
+          reward: 280,
           expiresIn: life,
           totalLife: life,
           expiresAt: state.elapsed + life,

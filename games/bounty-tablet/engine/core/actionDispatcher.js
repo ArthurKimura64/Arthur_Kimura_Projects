@@ -11,6 +11,8 @@ import {
   getTeam,
   getTeamIdleHunters,
   getTeamHireCost,
+  getTeamConsumableCost,
+  getSectorGarrison,
 } from './selectors.js';
 import { TERRITORY_HANDLERS } from './territoryActions.js';
 import { HACK_AND_MODAL_HANDLERS } from './hackActions.js';
@@ -46,7 +48,7 @@ function handleHireHunterOffer({ state, actorTeamId, payload, config }) {
     return failResult(state, 'BASE_FULL', `Limite de ${config.match.maxIdleHunters} caçadores livres na Base atingido.`);
   }
 
-  const cost = getTeamHireCost({ team, rank: offer.rank, config });
+  const cost = getTeamHireCost({ state, team, rank: offer.rank, config });
   if (team.credits < cost) {
     return failResult(state, 'INSUFFICIENT_CREDITS', `Créditos insuficientes ($${cost} necessários).`);
   }
@@ -105,6 +107,17 @@ function handlePromoteHunter({ state, actorTeamId, payload, config }) {
     credits: t.credits - cost,
     roster: t.roster.map((h) => (h.id === hunter.id ? { ...h, rank: nextRank } : h)),
   }));
+
+  // Atualiza defenderPower ao vivo se o caçador promovido estiver guarnecendo um setor sob cerco
+  if (hunter.status === HUNTER_STATUS.STATIONED && hunter.sectorId) {
+    const updatedPower = getSectorGarrison({ state: next, sectorId: hunter.sectorId, config }).power;
+    next = {
+      ...next,
+      activeSieges: next.activeSieges.map((s) =>
+        s.sectorId === hunter.sectorId ? { ...s, defenderPower: updatedPower } : s
+      ),
+    };
+  }
 
   next = {
     ...next,
@@ -191,28 +204,34 @@ function handleBuyConsumable({ state, actorTeamId, payload, config }) {
   if (currentStock >= item.maxStack) {
     return failResult(state, 'STOCK_FULL', `Estoque máximo de ${item.name} atingido.`);
   }
-  if (team.credits < item.cost) {
-    return failResult(state, 'INSUFFICIENT_CREDITS', `Créditos insuficientes ($${item.cost}).`);
+  const cost = getTeamConsumableCost({ state, team, itemId: item.id, config });
+  if (team.credits < cost) {
+    return failResult(state, 'INSUFFICIENT_CREDITS', `Créditos insuficientes ($${cost}).`);
   }
 
+  const prevPurchased = team.consumablePurchases?.[item.id] || 0;
   let next = updateTeam(state, actorTeamId, (t) => ({
     ...t,
-    credits: t.credits - item.cost,
+    credits: t.credits - cost,
     inventory: { ...t.inventory, [item.id]: currentStock + 1 },
+    consumablePurchases: {
+      ...(t.consumablePurchases || {}),
+      [item.id]: prevPurchased + 1,
+    },
   }));
 
   next = {
     ...next,
     ...appendScopedLog({
       state: next,
-      message: `Equipamento adquirido: ${item.name} (${currentStock + 1}/${item.maxStack}).`,
+      message: `Equipamento adquirido: ${item.name} (-$${cost} • ${currentStock + 1}/${item.maxStack}).`,
       severity: 'success',
       scope: LOG_SCOPE.TEAM,
       visibleToTeamIds: [actorTeamId],
     }),
   };
 
-  return okResult(next, [{ type: 'CONSUMABLE_BOUGHT', teamId: actorTeamId, itemId: item.id }]);
+  return okResult(next, [{ type: 'CONSUMABLE_BOUGHT', teamId: actorTeamId, itemId: item.id, cost }]);
 }
 
 function handleBuyUpgrade({ state, actorTeamId, payload, config }) {

@@ -346,15 +346,34 @@
       "style": "Agressivo",
       "color": "#de5246",
       "initialCredits": 300,
-      "graceSeconds": 24,
-      "attackCooldown": 28,
+      "graceSeconds": 22,
+      "attackCooldown": 26,
+      "siegeCooldown": 24,
+      "hackCooldown": 30,
       "decisionInterval": 2,
-      "aggressionChance": 65,
+      "aggressionChance": 68,
       "minAttackRatio": 0.75,
-      "hackerBudgetChance": 55,
+      "minSiegeWinChance": 0.34,
+      "hackerBudgetChance": 52,
       "desiredMiners": 2,
       "maxSectors": 5,
-      "treasurePriority": 85
+      "treasurePriority": 85,
+      "preferredDistricts": [
+        "OESTE_PORTUARIO",
+        "CENTRO_METRO"
+      ],
+      "upgradeOrder": [
+        "assault_doctrine",
+        "rapid_ops",
+        "infirmary",
+        "firewall_1",
+        "collect_logistics",
+        "fortification",
+        "firewall_2"
+      ],
+      "consumableMaxMultiplier": 1.9,
+      "contractPriority": 45,
+      "frontierPriority": 24
     },
     {
       "id": "rival_arquiteto",
@@ -364,13 +383,32 @@
       "initialCredits": 300,
       "graceSeconds": 32,
       "attackCooldown": 38,
+      "siegeCooldown": 38,
+      "hackCooldown": 36,
       "decisionInterval": 2,
-      "aggressionChance": 38,
+      "aggressionChance": 40,
       "minAttackRatio": 1.0,
-      "hackerBudgetChance": 35,
+      "minSiegeWinChance": 0.52,
+      "hackerBudgetChance": 38,
       "desiredMiners": 4,
       "maxSectors": 6,
-      "treasurePriority": 95
+      "treasurePriority": 95,
+      "preferredDistricts": [
+        "NORTE_CITADELA",
+        "CENTRO_METRO"
+      ],
+      "upgradeOrder": [
+        "rapid_ops",
+        "collect_logistics",
+        "firewall_1",
+        "fortification",
+        "firewall_2",
+        "infirmary",
+        "assault_doctrine"
+      ],
+      "consumableMaxMultiplier": 1.6,
+      "contractPriority": 52,
+      "frontierPriority": 22
     },
     {
       "id": "rival_corvo",
@@ -378,15 +416,34 @@
       "style": "Oportunista",
       "color": "#d9a036",
       "initialCredits": 300,
-      "graceSeconds": 28,
-      "attackCooldown": 32,
+      "graceSeconds": 26,
+      "attackCooldown": 30,
+      "siegeCooldown": 32,
+      "hackCooldown": 26,
       "decisionInterval": 2,
-      "aggressionChance": 52,
+      "aggressionChance": 55,
       "minAttackRatio": 0.85,
-      "hackerBudgetChance": 60,
+      "minSiegeWinChance": 0.42,
+      "hackerBudgetChance": 64,
       "desiredMiners": 3,
       "maxSectors": 5,
-      "treasurePriority": 90
+      "treasurePriority": 90,
+      "preferredDistricts": [
+        "SUL_PERIFERIA",
+        "OESTE_PORTUARIO"
+      ],
+      "upgradeOrder": [
+        "rapid_ops",
+        "firewall_1",
+        "assault_doctrine",
+        "collect_logistics",
+        "infirmary",
+        "fortification",
+        "firewall_2"
+      ],
+      "consumableMaxMultiplier": 2.2,
+      "contractPriority": 65,
+      "frontierPriority": 20
     }
   ]
 }

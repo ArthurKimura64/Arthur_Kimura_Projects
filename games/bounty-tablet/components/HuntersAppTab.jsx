@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, memo } from 'react';
 import { getHunterHireCost, formatClock } from '../engine/utils.js';
 import {
   ACTION_TYPES,
@@ -17,7 +17,7 @@ const FILTERS = [
   { id: 'hackers', label: 'HACKERS' },
 ];
 
-export default function HuntersAppTab({
+function HuntersAppTab({
   view,
   config,
   sendAction,
@@ -26,6 +26,7 @@ export default function HuntersAppTab({
   onSelectHackTarget = null,
   filter: controlledFilter = null,
   onChangeFilter = null,
+  isActive = true,
 }) {
   const { me, opponents, sectors, requests, hunterOffers, hackerOffers, myHacks, nextHunterIn, nextHackerIn } = view;
 
@@ -498,7 +499,7 @@ export default function HuntersAppTab({
                                 {effTarget.firewallLevel >= 2 ? ' (-35% dano)' : ''}
                               </span>
                               <span className="tabular-nums">
-                                JANELA: <strong className="text-[#ece6d8]">{defensePreview.timeRange}</strong>
+                                N{defensePreview.lockLevel}/8 • <strong className="text-[#ece6d8]">{defensePreview.timeRange}</strong>
                               </span>
                             </p>
                           )}
@@ -526,7 +527,13 @@ export default function HuntersAppTab({
 
             {/* Caçadores disponíveis */}
             {showHunters && hunterOffers.map((offer) => {
-              const cost = getHunterHireCost({ rank: offer.rank, totalHunters: me.roster.length, config });
+              const hireDiscount = me.districtSynergies?.hireDiscountPercent || 0;
+              const cost = getHunterHireCost({
+                rank: offer.rank,
+                totalHunters: me.roster.length,
+                config,
+                discountPercent: hireDiscount,
+              });
               const pct = Math.max(0, Math.round((offer.expiresIn / Math.max(1, offer.totalLife)) * 100));
               const reason = isRecovering
                 ? `CONGELADO (${me.recoverRemaining}s)`
@@ -561,7 +568,7 @@ export default function HuntersAppTab({
                       onClick={() => sendAction(ACTION_TYPES.HIRE_HUNTER_OFFER, { offerId: offer.id })}
                       className={`${ui.cutBtn} w-full min-h-[44px] lg:min-h-[36px] py-2 text-xs font-mono font-black uppercase bg-[#5ba4b0] hover:bg-[#71bbc7] disabled:bg-[#1e231e] disabled:text-[#7c8778] text-[#090b09] cursor-pointer disabled:cursor-not-allowed`}
                     >
-                      {reason || `RECRUTAR ($${cost})`}
+                      {reason || `RECRUTAR ($${cost}${hireDiscount > 0 ? ` • -${hireDiscount}%` : ''})`}
                     </button>
                   </article>
                 </li>
@@ -571,24 +578,46 @@ export default function HuntersAppTab({
             {/* Contratos em aberto */}
             {showRequests && pendingRequests.map((req) => {
               const pct = Math.max(0, Math.round((req.expiresIn / Math.max(1, req.totalLife)) * 100));
+              const isBountyOnMe = req.kind === 'RETALIATION' && req.targetTeamId === me.teamId;
               return (
                 <li key={req.id}>
-                  <article className={`${ui.cutCard} h-full bg-[#121512] border border-[#2c332b] border-l-4 border-l-[#eab042] p-3 flex flex-col justify-between gap-2.5`}>
+                  <article
+                    className={`${ui.cutCard} h-full border border-l-4 p-3 flex flex-col justify-between gap-2.5 ${
+                      isBountyOnMe
+                        ? 'bg-[#151212] border-[#423231] border-l-[#9e6460]'
+                        : 'bg-[#121512] border-[#2c332b] border-l-[#eab042]'
+                    }`}
+                  >
                     <div>
                       <header className="flex justify-between text-[10px] font-mono text-[#959f90]">
-                        <span>CONTRATO // {req.client}</span>
+                        <span className={isBountyOnMe ? 'text-[#c29793]' : undefined}>
+                          {isBountyOnMe ? `ALVO: SUA GUILDA // ${req.client}` : `CONTRATO // ${req.client}`}
+                        </span>
                         <time className="tabular-nums">{formatClock(req.expiresIn)}</time>
                       </header>
-                      <h3 className="text-sm font-bold text-[#ece6d8] mt-1">{req.title}</h3>
-                      <p className="text-xs text-[#aeb6aa] mt-0.5">{req.desc}</p>
+                      <h3 className={`text-sm font-bold mt-1 ${isBountyOnMe ? 'text-[#e3cfcd]' : 'text-[#ece6d8]'}`}>
+                        {isBountyOnMe ? 'Recompensa pela sua cabeça' : req.title}
+                      </h3>
+                      <p className="text-xs text-[#aeb6aa] mt-0.5">
+                        {isBountyOnMe
+                          ? `Rivais podem receber $${req.reward} se sabotarem ou tomarem 1 setor seu.`
+                          : req.desc}
+                      </p>
                       <progress value={req.expiresIn} max={Math.max(1, req.totalLife)} aria-label={`Tempo restante: ${formatClock(req.expiresIn)}`} className="sr-only" />
                       <div aria-hidden="true" className="w-full h-1 bg-[#1e231e] mt-2">
-                        <div className="h-full bg-[#eab042]/75" style={{ width: `${pct}%` }} />
+                        <div
+                          className={`h-full ${isBountyOnMe ? 'bg-[#9e6460]/70' : 'bg-[#eab042]/75'}`}
+                          style={{ width: `${pct}%` }}
+                        />
                       </div>
                     </div>
                     <div className="flex items-stretch gap-1.5">
-                      <div className="flex-1 flex items-center justify-center min-h-[40px] lg:min-h-[32px] py-1 bg-[#0b0d0b] border border-[#222821] text-xs font-mono font-bold text-[#eab042]">
-                        RECOMPENSA +${req.reward}
+                      <div
+                        className={`flex-1 flex items-center justify-center min-h-[40px] lg:min-h-[32px] py-1 bg-[#0b0d0b] border border-[#222821] text-xs font-mono font-bold ${
+                          isBountyOnMe ? 'text-[#c29793]' : 'text-[#eab042]'
+                        }`}
+                      >
+                        {isBountyOnMe ? `PRÊMIO P/ RIVAIS: $${req.reward}` : `RECOMPENSA +$${req.reward}`}
                       </div>
                       {onFocusSectorOnMap && (req.sectorId || req.sectorIds?.[0]) && (
                         <button
@@ -610,3 +639,9 @@ export default function HuntersAppTab({
     </div>
   );
 }
+
+export default memo(HuntersAppTab, (prev, next) => {
+  // Mantém estado interno intacto e evita reconciliação enquanto a aba REDE está oculta
+  if (!prev.isActive && !next.isActive) return true;
+  return false;
+});

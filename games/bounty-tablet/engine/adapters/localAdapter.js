@@ -1,12 +1,23 @@
-import { MATCH_MODE, MATCH_STATUS } from '../core/constants.js';
-import { createSoloParticipants, createServerState } from '../core/serverState.js';
+import { MATCH_MODE, BOT_DIFFICULTY, MATCH_STATUS } from '../core/constants.js';
+import { createSoloParticipants, createServerState, normalizeBotDifficulty } from '../core/serverState.js';
 import { dispatchAction } from '../core/actionDispatcher.js';
 import { processServerTick } from '../core/tickEngine.js';
 import { projectClientView } from '../core/clientProjection.js';
 
 // Adaptador local para o modo Solo (PvBot).
 // Expõe exatamente a mesma interface que o onlineAdapter (Supabase) usará na Etapa 3!
-export function createLocalAdapter({ config, world, humanUserId = null, humanCodename = 'Guilda', humanColor = '#62c370' }) {
+export function createLocalAdapter({
+  config,
+  world,
+  humanUserId = null,
+  humanCodename = 'Guilda',
+  humanColor = '#62c370',
+  initialBotDifficulty = BOT_DIFFICULTY.NORMAL,
+}) {
+  let currentUserId = humanUserId ?? null;
+  let currentCodename = humanCodename || 'Guilda';
+  let currentColor = humanColor || '#62c370';
+  let currentBotDifficulty = normalizeBotDifficulty(initialBotDifficulty, config);
   let serverState = null;
   let viewerTeamId = 'team_1';
   let paused = false;
@@ -44,13 +55,14 @@ export function createLocalAdapter({ config, world, humanUserId = null, humanCod
     }, config.match.tickMs);
   }
 
-  function reset({ rivalCount = config.match.defaultRivalCount } = {}) {
+  function reset({ rivalCount = config.match.defaultRivalCount, botDifficulty = currentBotDifficulty } = {}) {
     paused = false;
     lastError = null;
+    currentBotDifficulty = normalizeBotDifficulty(botDifficulty, config);
     const participants = createSoloParticipants({
-      humanUserId,
-      humanCodename,
-      humanColor,
+      humanUserId: currentUserId,
+      humanCodename: currentCodename,
+      humanColor: currentColor,
       rivalCount,
       world,
       config,
@@ -59,12 +71,26 @@ export function createLocalAdapter({ config, world, humanUserId = null, humanCod
     serverState = createServerState({
       matchId: `solo_${Date.now()}`,
       mode: MATCH_MODE.SOLO,
+      botDifficulty: currentBotDifficulty,
       participants,
       config,
       world,
     });
     startTimer();
     emit();
+  }
+
+  function setBotDifficulty(nextDifficulty) {
+    const safeDiff = normalizeBotDifficulty(nextDifficulty, config);
+    currentBotDifficulty = safeDiff;
+    if (serverState && serverState.botDifficulty !== safeDiff) {
+      serverState = {
+        ...serverState,
+        version: (serverState.version || 0) + 1,
+        botDifficulty: safeDiff,
+      };
+      emit();
+    }
   }
 
   function sendAction(type, payload = {}) {
@@ -86,6 +112,42 @@ export function createLocalAdapter({ config, world, humanUserId = null, humanCod
     return { ok: res.ok, error: res.error };
   }
 
+  function updateHumanProfile({ userId = currentUserId, codename = currentCodename, color = currentColor } = {}) {
+    const nextUserId = userId ?? null;
+    const nextCodename = codename || 'Guilda';
+    const nextColor = color || '#62c370';
+
+    if (
+      nextUserId === currentUserId &&
+      nextCodename === currentCodename &&
+      nextColor === currentColor
+    ) {
+      return;
+    }
+
+    currentUserId = nextUserId;
+    currentCodename = nextCodename;
+    currentColor = nextColor;
+
+    if (serverState && serverState.teams[viewerTeamId]) {
+      const curTeam = serverState.teams[viewerTeamId];
+      serverState = {
+        ...serverState,
+        version: (serverState.version || 0) + 1,
+        teams: {
+          ...serverState.teams,
+          [viewerTeamId]: {
+            ...curTeam,
+            userId: currentUserId,
+            codename: currentCodename,
+            color: currentColor,
+          },
+        },
+      };
+      emit();
+    }
+  }
+
   function togglePause() {
     paused = !paused;
     emit();
@@ -104,6 +166,8 @@ export function createLocalAdapter({ config, world, humanUserId = null, humanCod
   return {
     reset,
     sendAction,
+    updateHumanProfile,
+    setBotDifficulty,
     togglePause,
     subscribe,
     getSnapshot,

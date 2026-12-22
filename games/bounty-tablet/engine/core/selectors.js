@@ -2,6 +2,9 @@ import {
   clamp,
   formatClock,
   getHunterHireCost,
+  getConsumableCost,
+  getActiveDistrictSynergies,
+  isSectorFrontierForTeam,
   getSquadPower,
 } from '../utils.js';
 import {
@@ -49,6 +52,30 @@ export function appendScopedLog({
     logs: [entry, ...state.logs].slice(0, 90),
     nextLogId: state.nextLogId + 1,
   };
+}
+
+export function createEmptyTeamStats() {
+  return {
+    sectorsCaptured: 0,
+    sectorsConquered: 0,
+    siegesLost: 0,
+    hacksLanded: 0,
+    hacksBlocked: 0,
+    autoPurgesUsed: 0,
+    contractsClaimed: 0,
+    minigamesWon: 0,
+    minigamesLost: 0,
+  };
+}
+
+export function incrementTeamStats(team, deltas) {
+  const base = { ...createEmptyTeamStats(), ...(team?.stats || {}) };
+  for (const [key, amount] of Object.entries(deltas || {})) {
+    if (typeof amount === 'number' && Number.isFinite(amount)) {
+      base[key] = (base[key] || 0) + amount;
+    }
+  }
+  return base;
 }
 
 export function updateTeam(state, teamId, updater) {
@@ -140,13 +167,24 @@ export function getTeamLockdownDuration({ team, config }) {
   );
 }
 
+export function getTeamDistrictSynergies({ state, teamId, config }) {
+  return getActiveDistrictSynergies({ sectorsMap: state?.sectors, teamId, config });
+}
+
+export function isSectorFrontier({ state, sectorId, teamId }) {
+  return isSectorFrontierForTeam({ sectorsMap: state?.sectors, sectorId, teamId });
+}
+
 export function getTeamIncomeBreakdown({ state, teamId, config }) {
   const team = state.teams[teamId];
   if (!team) return { baseIncome: 0, minerIncome: 0, totalIncome: 0 };
 
   const baseIncome = config.match.baseIncomePerSecond || 0;
-  const bonusPct = config.pvp?.collectLogisticsBonusPercent ?? 35;
-  const mult = team.upgrades.includes('collect_logistics') ? 1 + bonusPct / 100 : 1;
+  const logisticsPct = team.upgrades.includes('collect_logistics')
+    ? (config.pvp?.collectLogisticsBonusPercent ?? 35)
+    : 0;
+  const districtPct = getTeamDistrictSynergies({ state, teamId, config }).minerIncomeBonusPercent || 0;
+  const mult = 1 + (logisticsPct + districtPct) / 100;
   const rawMiner = Object.values(state.sectors).reduce(
     (sum, s) =>
       sum +
@@ -203,8 +241,44 @@ export function getSectorGarrison({ state, sectorId, config }) {
   };
 }
 
-export function getTeamHireCost({ team, rank, config }) {
-  return getHunterHireCost({ rank, totalHunters: team.roster.length, config });
+export function getTeamHireCost({ state = null, team, rank, config }) {
+  const discountPercent = state
+    ? getTeamDistrictSynergies({ state, teamId: team.teamId, config }).hireDiscountPercent
+    : 0;
+  return getHunterHireCost({
+    rank,
+    totalHunters: team.roster.length,
+    config,
+    discountPercent,
+  });
+}
+
+export function getTeamConsumableCost({ state = null, team, itemId, config }) {
+  const item = config?.consumables?.find((c) => c.id === itemId);
+  if (!item) return 0;
+  const purchaseCount = team?.consumablePurchases?.[itemId] || 0;
+  const discountPercent = state
+    ? getTeamDistrictSynergies({ state, teamId: team.teamId, config }).consumableDiscountPercent
+    : 0;
+  return getConsumableCost({
+    baseCost: item.cost,
+    purchaseCount,
+    config,
+    discountPercent,
+  });
+}
+
+export function getTeamLockCost({ state = null, team, config }) {
+  const base = config?.treasure?.lockCost ?? 240;
+  const isPioneer = Boolean(state?.pioneerTeamId && team?.teamId && state.pioneerTeamId === team.teamId);
+  const discount = isPioneer ? (config?.treasure?.pioneerLockDiscount ?? 60) : 0;
+  return Math.max(0, base - discount);
+}
+
+export function getMaxPossibleDefensePower(config) {
+  const maxGarrison = config?.match?.maxSectorGarrison ?? 3;
+  const maxRankPower = config?.ranks?.S?.power ?? 8;
+  return maxGarrison * maxRankPower;
 }
 
 export function getRatioModifier({ attackerPower, defenderPower, config }) {
@@ -213,5 +287,59 @@ export function getRatioModifier({ attackerPower, defenderPower, config }) {
   for (const mod of list) {
     if (ratio >= mod.minRatio) return mod;
   }
-  return { minRatio: 0, label: 'Extremo', timeDelta: -2, wrongPenalty: 2, botWinChance: 0.08 };
+  return {
+    minRatio: 0,
+    label: 'Extremo',
+    timeDelta: -2,
+    wrongPenalty: 2,
+    lockDowngrade: 0,
+    forgivenMistakes: 0,
+    botWinChance: 0.08,
+  };
+}
+
+// Bônus de Supremacia para ataques com pontos ACIMA do teto máximo possível da defesa (ex.: > P24 com 3xS)
+export function getSupremacyBreakdown({ attackerPower, defenderPower, config }) {
+  const maxDefensePower = getMaxPossibleDefensePower(config);
+  const safeDefender = Math.max(1, defenderPower);
+  const powerDiff = attackerPower - safeDefender;
+  const excessAboveMaxDefense = powerDiff > 0 ? Math.max(0, attackerPower - maxDefensePower) : 0;
+  const supCfg = config?.twoAxisDifficulty?.supremacy || {};
+  const powerStep = Math.max(1, supCfg.powerStep ?? 8);
+  const steps = excessAboveMaxDefense > 0 ? Math.ceil(excessAboveMaxDefense / powerStep) : 0;
+
+  if (steps <= 0) {
+    return {
+      maxDefensePower,
+      powerDiff,
+      excessAboveMaxDefense: 0,
+      steps: 0,
+      timeBonus: 0,
+      lockDowngrade: 0,
+      botWinBonus: 0,
+      forgivenMistakes: 0,
+    };
+  }
+
+  const timeBonus = Math.min(supCfg.maxTimeBonus ?? 3, steps * (supCfg.timeBonusPerStep ?? 1));
+  const lockDowngrade = Math.min(
+    supCfg.maxLockDowngrade ?? 2,
+    steps * (supCfg.lockDowngradePerStep ?? 1)
+  );
+  const botWinBonus = Math.min(
+    supCfg.maxBotWinBonus ?? 0.12,
+    steps * (supCfg.botWinBonusPerStep ?? 0.04)
+  );
+  const forgivenMistakes = supCfg.forgivenMistakes ?? 1;
+
+  return {
+    maxDefensePower,
+    powerDiff,
+    excessAboveMaxDefense,
+    steps,
+    timeBonus,
+    lockDowngrade,
+    botWinBonus,
+    forgivenMistakes,
+  };
 }

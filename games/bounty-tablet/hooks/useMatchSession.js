@@ -14,8 +14,12 @@ export function useMatchSession({
   humanCodename = 'Guilda',
   humanColor = '#62c370',
   initialRivalCount = null,
+  initialBotDifficulty = 'NORMAL',
 } = {}) {
   const adapterRef = useRef(null);
+  const profileRef = useRef({ humanUserId, humanCodename, humanColor, initialBotDifficulty });
+  profileRef.current = { humanUserId, humanCodename, humanColor, initialBotDifficulty };
+
   const [snapshot, setSnapshot] = useState({
     mode: 'SOLO',
     paused: false,
@@ -27,21 +31,26 @@ export function useMatchSession({
   });
 
   useEffect(() => {
+    const initialProfile = profileRef.current;
     const adapter =
       externalAdapter ||
       createLocalAdapter({
         config,
         world,
-        humanUserId,
-        humanCodename,
-        humanColor,
+        humanUserId: initialProfile.humanUserId,
+        humanCodename: initialProfile.humanCodename,
+        humanColor: initialProfile.humanColor,
+        initialBotDifficulty: initialProfile.initialBotDifficulty,
       });
 
     adapterRef.current = adapter;
     const unsubscribe = adapter.subscribe((nextSnap) => setSnapshot(nextSnap));
 
     if (!externalAdapter) {
-      adapter.reset({ rivalCount: initialRivalCount || config.match.defaultRivalCount });
+      adapter.reset({
+        rivalCount: initialRivalCount || config.match.defaultRivalCount,
+        botDifficulty: initialProfile.initialBotDifficulty,
+      });
     } else {
       setSnapshot(adapter.getSnapshot());
       adapter.connect?.();
@@ -51,7 +60,17 @@ export function useMatchSession({
       unsubscribe();
       if (!externalAdapter) adapter.destroy();
     };
-  }, [externalAdapter, humanUserId, humanCodename, humanColor, initialRivalCount]);
+  }, [externalAdapter, initialRivalCount]);
+
+  // Atualiza codinome/cor do operador ao vivo no Solo sem reiniciar a partida quando o auth termina de carregar
+  useEffect(() => {
+    if (externalAdapter) return;
+    adapterRef.current?.updateHumanProfile?.({
+      userId: humanUserId,
+      codename: humanCodename,
+      color: humanColor,
+    });
+  }, [externalAdapter, humanUserId, humanCodename, humanColor]);
 
   const sendAction = useCallback((type, payload = {}) => {
     return adapterRef.current?.sendAction(type, payload);
@@ -63,6 +82,10 @@ export function useMatchSession({
 
   const togglePause = useCallback(() => {
     adapterRef.current?.togglePause?.();
+  }, []);
+
+  const setBotDifficulty = useCallback((nextDiff) => {
+    adapterRef.current?.setBotDifficulty?.(nextDiff);
   }, []);
 
   const view = snapshot.view;
@@ -86,6 +109,7 @@ export function useMatchSession({
       sendAction,
       reset,
       togglePause,
+      setBotDifficulty,
     },
   };
 }

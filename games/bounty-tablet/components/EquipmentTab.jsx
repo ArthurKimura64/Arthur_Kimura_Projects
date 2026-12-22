@@ -1,6 +1,8 @@
 'use client';
 
+import { memo } from 'react';
 import { ACTION_TYPES, TEAM_STATUS } from '../engine/core/constants.js';
+import { getConsumableCost, getActiveDistrictSynergies } from '../engine/utils.js';
 import ui from './fieldDeck.module.css';
 
 const TAG_STYLE = {
@@ -12,9 +14,14 @@ const TAG_STYLE = {
   CIBER:    'bg-[#211526] border-[#b483d9]/60 text-[#d3b0f0]',
 };
 
-export default function EquipmentTab({ view, config, sendAction }) {
+function EquipmentTab({ view, config, sendAction, isActive = true }) {
   const { me } = view;
   const isRecovering = me.status === TEAM_STATUS.RECOVERING;
+  const synergies =
+    me.districtSynergies ||
+    getActiveDistrictSynergies({ sectorsMap: view.sectors, teamId: me.teamId, config });
+  const consumableDiscount = synergies.consumableDiscountPercent || 0;
+  const escalationStep = config.match?.consumableEscalationStepPercent ?? 30;
 
   const fw1 = config.upgrades.find((u) => u.id === 'firewall_1');
   const fw2 = config.upgrades.find((u) => u.id === 'firewall_2');
@@ -35,7 +42,10 @@ export default function EquipmentTab({ view, config, sendAction }) {
               01 // REQUISIÇÃO DE CAMPO (COUNTERPLAY PVP)
             </h2>
             <p className="text-[11px] font-mono text-[#959f90] mt-0.5">
-              Itens de uso imediato para reagir, quebrar Escudos rivais e controlar ritmo sem RNG.
+              Itens de uso imediato sem RNG • Cada compra repetida do mesmo item sobe +{escalationStep}%.
+              {consumableDiscount > 0 && (
+                <strong className="text-[#62c370] ml-1.5">[SETOR SUL -{consumableDiscount}%]</strong>
+              )}
             </p>
           </div>
           <span className="text-[11px] font-mono text-[#b4bdb0] border border-[#2a3129] bg-[#0c0e0c] px-2.5 py-1 tabular-nums">
@@ -46,13 +56,20 @@ export default function EquipmentTab({ view, config, sendAction }) {
         <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
           {config.consumables.map((c) => {
             const stock = me.inventory[c.id] || 0;
+            const purchasedCount = me.consumablePurchases?.[c.id] || 0;
+            const liveCost = getConsumableCost({
+              baseCost: c.cost,
+              purchaseCount: purchasedCount,
+              config,
+              discountPercent: consumableDiscount,
+            });
             const full = stock >= c.maxStack;
             const reason = isRecovering
               ? `CONGELADO (${me.recoverRemaining}s)`
               : full
               ? 'ESTOQUE CHEIO'
-              : me.credits < c.cost
-              ? `FALTA $${c.cost - me.credits} ($${c.cost})`
+              : me.credits < liveCost
+              ? `FALTA $${liveCost - me.credits} ($${liveCost})`
               : null;
 
             return (
@@ -86,6 +103,16 @@ export default function EquipmentTab({ view, config, sendAction }) {
                     </header>
                     <h3 className="text-sm font-bold text-[#ece6d8] leading-snug">{c.name}</h3>
                     <p className="text-xs text-[#aeb6aa] leading-relaxed">{c.desc}</p>
+                    {(purchasedCount > 0 || consumableDiscount > 0) && (
+                      <p className="text-[10px] font-mono text-[#9ca698] tabular-nums">
+                        {purchasedCount > 0
+                          ? `COMPRAS: ${purchasedCount} (+${purchasedCount * escalationStep}%)`
+                          : `BASE $${c.cost}`}
+                        {consumableDiscount > 0 && (
+                          <span className="text-[#62c370] ml-1.5">• SUL -{consumableDiscount}%</span>
+                        )}
+                      </p>
+                    )}
                   </div>
 
                   <button
@@ -94,7 +121,7 @@ export default function EquipmentTab({ view, config, sendAction }) {
                     onClick={() => sendAction(ACTION_TYPES.BUY_CONSUMABLE, { itemId: c.id })}
                     className={`${ui.cutBtn} w-full min-h-[44px] lg:min-h-[36px] py-2 text-xs font-mono font-black uppercase bg-[#eab042] hover:bg-[#f5c45e] disabled:bg-[#1e231e] disabled:text-[#7c8778] text-[#090b09] cursor-pointer disabled:cursor-not-allowed`}
                   >
-                    {reason || `REQUISITAR ($${c.cost})`}
+                    {reason || `REQUISITAR ($${liveCost})`}
                   </button>
                 </article>
               </li>
@@ -222,3 +249,62 @@ export default function EquipmentTab({ view, config, sendAction }) {
     </div>
   );
 }
+
+function areEquipmentPropsEqual(prev, next) {
+  if (!prev.isActive && !next.isActive) return true;
+  if (prev.isActive !== next.isActive) return false;
+  if (prev.config !== next.config || prev.sendAction !== next.sendAction) return false;
+
+  const pm = prev.view?.me;
+  const nm = next.view?.me;
+  if (!pm || !nm) return pm === nm;
+
+  if (
+    pm.credits !== nm.credits ||
+    pm.status !== nm.status ||
+    pm.recoverRemaining !== nm.recoverRemaining ||
+    pm.firewallLevel !== nm.firewallLevel
+  ) {
+    return false;
+  }
+
+  const pi = pm.inventory || {};
+  const ni = nm.inventory || {};
+  if (
+    (pi.medkit || 0) !== (ni.medkit || 0) ||
+    (pi.sector_shield || 0) !== (ni.sector_shield || 0) ||
+    (pi.breach_charge || 0) !== (ni.breach_charge || 0) ||
+    (pi.auto_purge || 0) !== (ni.auto_purge || 0)
+  ) {
+    return false;
+  }
+
+  const pp = pm.consumablePurchases || {};
+  const np = nm.consumablePurchases || {};
+  if (
+    (pp.medkit || 0) !== (np.medkit || 0) ||
+    (pp.sector_shield || 0) !== (np.sector_shield || 0) ||
+    (pp.breach_charge || 0) !== (np.breach_charge || 0) ||
+    (pp.auto_purge || 0) !== (np.auto_purge || 0)
+  ) {
+    return false;
+  }
+
+  if (
+    (pm.districtSynergies?.consumableDiscountPercent || 0) !==
+    (nm.districtSynergies?.consumableDiscountPercent || 0)
+  ) {
+    return false;
+  }
+
+  const pu = pm.upgrades || [];
+  const nu = nm.upgrades || [];
+  if (pu.length !== nu.length) return false;
+  for (let i = 0; i < pu.length; i += 1) {
+    if (pu[i] !== nu[i]) return false;
+  }
+
+  return true;
+}
+
+export default memo(EquipmentTab, areEquipmentPropsEqual);

@@ -5,7 +5,7 @@ import {
   syncAndMutateMatch,
 } from '../../../../lib/bounty/matchServer.js';
 import {
-  sanitizeClientAction,
+  sanitizeClientActionBatch,
   checkRateLimit,
 } from '../../../../lib/bounty/security.js';
 
@@ -13,8 +13,11 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request) {
+  const reqStart = Date.now();
   try {
+    const tAuth = Date.now();
     const auth = await authenticateRequest(request, { includeProfile: false });
+    const authMs = Date.now() - tAuth;
     if (!auth.ok) {
       return NextResponse.json({ ok: false, error: { code: 'UNAUTHORIZED', message: auth.error } }, { status: auth.status });
     }
@@ -25,21 +28,23 @@ export async function POST(request) {
     }
 
     const body = await request.json().catch(() => ({}));
-    const { roomId, type, payload } = body;
-    if (typeof roomId !== 'string' || !roomId.trim() || typeof type !== 'string') {
+    const { roomId, type, payload, actions } = body;
+    if (typeof roomId !== 'string' || !roomId.trim() || (!Array.isArray(actions) && typeof type !== 'string')) {
       return NextResponse.json(
-        { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'roomId e type são obrigatórios.' } },
+        { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'roomId e type (ou actions) são obrigatórios.' } },
         { status: 400 }
       );
     }
 
-    const sanitized = sanitizeClientAction({ type, payload });
+    const sanitized = sanitizeClientActionBatch({ type, payload, actions });
     if (!sanitized.ok) {
       return NextResponse.json({ ok: false, error: sanitized.error }, { status: 400 });
     }
 
     const admin = getSupabaseAdminClient();
+    const tRoom = Date.now();
     const loaded = await loadRoomAndMember({ admin, roomId: roomId.trim(), userId: auth.user.id, allowCache: true });
+    const roomMs = Date.now() - tRoom;
     if (!loaded.ok) {
       return NextResponse.json({ ok: false, error: loaded.error }, { status: loaded.status });
     }
@@ -52,19 +57,34 @@ export async function POST(request) {
       );
     }
 
+    const tSync = Date.now();
     const res = await syncAndMutateMatch({
       admin,
       room,
       players,
       actorTeamId: myPlayer.team_id,
-      action: sanitized.action,
+      actions: sanitized.actions,
       awaitBroadcast: false,
       excludeActorFromBroadcast: true,
     });
+    const syncMs = Date.now() - tSync;
+    const totalMs = Date.now() - reqStart;
 
     return NextResponse.json(
-      { ok: res.ok, ticked: Boolean(res.ticked), nextTickInMs: res.nextTickInMs ?? null, error: res.error, view: res.view || null },
-      { status: res.status }
+      {
+        ok: res.ok,
+        ticked: Boolean(res.ticked),
+        nextTickInMs: res.nextTickInMs ?? null,
+        results: res.results || null,
+        error: res.error,
+        view: res.view || null,
+      },
+      {
+        status: res.status,
+        headers: {
+          'Server-Timing': `auth;dur=${authMs}, room;dur=${roomMs}, lock;dur=${res.timings?.lockWaitMs ?? 0}, db;dur=${res.timings?.dbMs ?? 0}, sync;dur=${syncMs}, total;dur=${totalMs}`,
+        },
+      }
     );
   } catch (err) {
     console.error('[bounty/action] unexpected:', err);

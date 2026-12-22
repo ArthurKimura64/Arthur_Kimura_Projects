@@ -5,6 +5,12 @@ export const MATCH_MODE = {
   MULTIPLAYER: 'MULTIPLAYER',
 };
 
+export const BOT_DIFFICULTY = {
+  NORMAL: 'NORMAL',
+  HARD: 'HARD',
+  VETERAN: 'VETERAN',
+};
+
 export const MATCH_STATUS = {
   RUNNING: 'RUNNING',
   FINISHED: 'FINISHED',

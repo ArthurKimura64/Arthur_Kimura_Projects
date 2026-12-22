@@ -10,6 +10,7 @@ import {
 import {
   appendScopedLog,
   updateTeam,
+  incrementTeamStats,
   getTeamIncomeBreakdown,
 } from './selectors.js';
 import {
@@ -29,7 +30,7 @@ import {
   resolveHackOutcome,
 } from './hackActions.js';
 import { dispatchAction } from './actionDispatcher.js';
-import { decideBotActions } from './botBrain.js';
+import { decideBotActions, resolveBotDifficultyPreset } from './botBrain.js';
 
 function completeTask({ state, task, config }) {
   const team = state.teams[task.teamId];
@@ -60,6 +61,7 @@ function completeTask({ state, task, config }) {
 
     let next = updateTeam(state, task.teamId, (t) => ({
       ...t,
+      stats: incrementTeamStats(t, { sectorsCaptured: 1 }),
       roster: t.roster.map((h) =>
         h.id === task.hunterId ? { ...h, status: HUNTER_STATUS.STATIONED, sectorId: sector.id, taskId: null } : h
       ),
@@ -124,17 +126,33 @@ function completeTask({ state, task, config }) {
         ? `Sinal Próximo em ${sector.name}! Tesouro em um setor vizinho.`
         : `Setor ${sector.name} vazio (vizinhos diretos descartados).`;
 
+    const earnedPioneer =
+      result === SCAN_STATUS.CONFIRMED &&
+      !state.pioneerTeamId &&
+      !state.treasureRevealedToAll;
+    const pioneerBonus = earnedPioneer ? (config.treasure?.pioneerDiscoveryBonus ?? 120) : 0;
+    const pioneerLockDiscount = config.treasure?.pioneerLockDiscount ?? 60;
+
     let next = updateTeam(state, task.teamId, (t) => ({
       ...t,
+      credits: t.credits + pioneerBonus,
       treasureFound: t.treasureFound || result === SCAN_STATUS.CONFIRMED,
       scannedSectors: { ...t.scannedSectors, [sector.id]: result },
     }));
+
+    if (earnedPioneer) {
+      next = { ...next, pioneerTeamId: task.teamId };
+    }
+
+    const logMsg = earnedPioneer
+      ? `PIONEIRO! ${label} (+$${pioneerBonus} de descoberta e -$${pioneerLockDiscount} ao travar o cofre)`
+      : `Pista: ${label}`;
 
     return {
       ...next,
       ...appendScopedLog({
         state: next,
-        message: `Pista: ${label}`,
+        message: logMsg,
         severity: result === SCAN_STATUS.CONFIRMED ? 'success' : result === SCAN_STATUS.RESIDUAL ? 'warning' : 'info',
         scope: LOG_SCOPE.TEAM,
         visibleToTeamIds: [task.teamId],
@@ -143,6 +161,29 @@ function completeTask({ state, task, config }) {
   }
 
   if (task.type === TASK_TYPE.PREP) {
+    const tSector = state.sectors[state.treasureSectorId];
+    if (!tSector || tSector.ownerTeamId !== task.teamId) {
+      const prepSpec = config.treasure.prepTasks.find((p) => p.id === task.prepId);
+      const refund = prepSpec ? Math.round(prepSpec.cost * 0.5) : 0;
+      let next = updateTeam(state, task.teamId, (t) => ({
+        ...t,
+        credits: t.credits + refund,
+        roster: t.roster.map((h) =>
+          h.id === task.hunterId ? { ...h, status: HUNTER_STATUS.IDLE, taskId: null } : h
+        ),
+      }));
+      return {
+        ...next,
+        ...appendScopedLog({
+          state: next,
+          message: `Preparo "${task.label}" cancelado — setor do Tesouro perdido${refund > 0 ? ` (+$${refund} reembolso)` : ''}.`,
+          severity: 'warning',
+          scope: LOG_SCOPE.TEAM,
+          visibleToTeamIds: [task.teamId],
+        }),
+      };
+    }
+
     let next = updateTeam(state, task.teamId, (t) => ({
       ...t,
       roster: t.roster.map((h) =>
@@ -250,7 +291,6 @@ export function processServerTick({ state, config, world, extraHandlers = null }
           ...t.botMemory,
           siegeCooldown: Math.max(0, (t.botMemory.siegeCooldown ?? t.botMemory.attackCooldown ?? 0) - 1),
           hackCooldown: Math.max(0, (t.botMemory.hackCooldown ?? t.botMemory.attackCooldown ?? 0) - 1),
-          attackCooldown: Math.max(0, (t.botMemory.attackCooldown ?? 0) - 1),
           promoteCooldown: Math.max(0, (t.botMemory.promoteCooldown ?? 0) - 1),
         }
       : null;
@@ -441,13 +481,16 @@ export function processServerTick({ state, config, world, extraHandlers = null }
     ...next.teamOrder.slice(rotOffset),
     ...next.teamOrder.slice(0, rotOffset),
   ];
+  const diffPreset = resolveBotDifficultyPreset({ state: next, config });
+  const cooldownMult = diffPreset.cooldownMultiplier ?? 1;
+
   for (const tid of rotatedTeamOrder) {
     const bot = next.teams[tid];
     if (!bot?.isBot || bot.status !== TEAM_STATUS.ACTIVE) continue;
 
     const profile = world.rivals.find((r) => r.id === bot.botProfileId) || world.rivals[0];
     const nextDecTick = (bot.botMemory?.decisionTick ?? 0) + 1;
-    const interval = profile.decisionInterval || 2;
+    const interval = Math.max(1, diffPreset.decisionInterval ?? profile.decisionInterval ?? 2);
 
     if (nextDecTick < interval) {
       next = updateTeam(next, tid, (t) => ({
@@ -475,27 +518,30 @@ export function processServerTick({ state, config, world, extraHandlers = null }
       if (res.ok) {
         next = res.state;
         if (act.type === ACTION_TYPES.START_SECTOR_SIEGE) {
+          const baseSiegeCd = profile.siegeCooldown ?? profile.attackCooldown ?? 30;
+          const siegeCd = Math.max(5, Math.round(baseSiegeCd * cooldownMult));
           next = updateTeam(next, tid, (t) => ({
             ...t,
             botMemory: {
               ...t.botMemory,
-              siegeCooldown: profile.attackCooldown,
-              attackCooldown: profile.attackCooldown,
+              siegeCooldown: siegeCd,
             },
           }));
         } else if (act.type === ACTION_TYPES.HIRE_HACKER_OFFER) {
+          const baseHackCd = profile.hackCooldown ?? profile.attackCooldown ?? 30;
+          const hackCd = Math.max(5, Math.round(baseHackCd * cooldownMult));
           next = updateTeam(next, tid, (t) => ({
             ...t,
             botMemory: {
               ...t.botMemory,
-              hackCooldown: profile.attackCooldown,
-              attackCooldown: profile.attackCooldown,
+              hackCooldown: hackCd,
             },
           }));
         } else if (act.type === ACTION_TYPES.PROMOTE_HUNTER) {
+          const promoteCd = diffPreset.promoteCooldownSeconds ?? config.market.botPromoteCooldownSeconds;
           next = updateTeam(next, tid, (t) => ({
             ...t,
-            botMemory: { ...t.botMemory, promoteCooldown: config.market.botPromoteCooldownSeconds },
+            botMemory: { ...t.botMemory, promoteCooldown: promoteCd },
           }));
         }
       }
