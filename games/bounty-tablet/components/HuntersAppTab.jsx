@@ -7,6 +7,7 @@ import {
   TEAM_STATUS,
   HUNTER_STATUS,
 } from '../engine/core/constants.js';
+import { getTwoAxisHackerPreview } from '../engine/core/minigameEngine.js';
 import ui from './fieldDeck.module.css';
 
 const FILTERS = [
@@ -16,20 +17,49 @@ const FILTERS = [
   { id: 'hackers', label: 'HACKERS' },
 ];
 
-export default function HuntersAppTab({ view, config, sendAction, onFocusSectorOnMap = null }) {
+export default function HuntersAppTab({
+  view,
+  config,
+  sendAction,
+  onFocusSectorOnMap = null,
+  selectedHackTargetId = null,
+  onSelectHackTarget = null,
+  filter: controlledFilter = null,
+  onChangeFilter = null,
+}) {
   const { me, opponents, sectors, requests, hunterOffers, hackerOffers, myHacks, nextHunterIn, nextHackerIn } = view;
 
   const [mobilePane, setMobilePane] = useState('board'); // 'board' | 'roster'
-  const [filter, setFilter] = useState('all');
-  const [targetTeamId, setTargetTeamId] = useState(opponents[0]?.teamId);
+  const [localFilter, setLocalFilter] = useState('all');
+  const [localTargetId, setLocalTargetId] = useState(opponents[0]?.teamId || null);
+  // Permite escolher alvos diferentes em cada cartão de Hacker simultaneamente!
+  const [cardTargetOverrides, setCardTargetOverrides] = useState({});
+
+  const filter = controlledFilter ?? localFilter;
+  const setFilter = onChangeFilter ?? setLocalFilter;
+
+  const globalTargetId = selectedHackTargetId ?? localTargetId;
+  const setGlobalTargetId = (teamId) => {
+    setLocalTargetId(teamId);
+    onSelectHackTarget?.(teamId);
+    setCardTargetOverrides({});
+  };
 
   useEffect(() => {
-    if (!opponents.some((o) => o.teamId === targetTeamId) && opponents[0]) {
-      setTargetTeamId(opponents[0].teamId);
+    if (!opponents.length) return;
+    if (!opponents.some((o) => o.teamId === globalTargetId)) {
+      const preferred =
+        opponents.find((o) => o.status === TEAM_STATUS.EXTRACTING) ||
+        opponents.find((o) => o.lockdownRemaining === 0 && !o.isHackBusy) ||
+        opponents[0];
+      if (preferred) {
+        setLocalTargetId(preferred.teamId);
+        onSelectHackTarget?.(preferred.teamId);
+      }
     }
-  }, [opponents, targetTeamId]);
+  }, [opponents, globalTargetId, onSelectHackTarget]);
 
-  const targetOpp = opponents.find((o) => o.teamId === targetTeamId) || opponents[0];
+  const defaultTargetOpp = opponents.find((o) => o.teamId === globalTargetId) || opponents[0] || null;
   const atCap = me.idleCount >= config.match.maxIdleHunters;
   const isRecovering = me.status === TEAM_STATUS.RECOVERING;
 
@@ -47,9 +77,15 @@ export default function HuntersAppTab({ view, config, sendAction, onFocusSectorO
     (showHunters ? hunterOffers.length : 0) +
     (showHackers ? hackerOffers.length : 0);
 
+  const selectCardTarget = (offerId, teamId) => {
+    setCardTargetOverrides((prev) => ({ ...prev, [offerId]: teamId }));
+    setLocalTargetId(teamId);
+    onSelectHackTarget?.(teamId);
+  };
+
   return (
     <div className="flex flex-col lg:grid lg:grid-cols-[305px_1fr] gap-2 sm:gap-2.5 h-full min-h-0">
-      {/* ALTERNADOR MOBILE (< lg): evita rolar pelo efetivo inteiro antes de ver o mural */}
+      {/* ALTERNADOR MOBILE (< lg) */}
       <nav aria-label="Alternar painel da Rede" className="grid grid-cols-2 gap-1.5 lg:hidden shrink-0 font-mono">
         <button
           type="button"
@@ -85,7 +121,7 @@ export default function HuntersAppTab({ view, config, sendAction, onFocusSectorO
               : 'bg-[#101310] border-[#2c332b] text-[#b4bdb0]'
           }`}
         >
-          <span>EFETIVO & ALVOS</span>
+          <span>EFETIVO &amp; RIVAIS</span>
           <span
             className={`px-1.5 py-0.5 text-[10px] font-black ${
               me.injuredCount > 0
@@ -100,7 +136,7 @@ export default function HuntersAppTab({ view, config, sendAction, onFocusSectorO
         </button>
       </nav>
 
-      {/* TRILHO ESQUERDO: EFETIVO + MIRA DE HACKERS */}
+      {/* TRILHO ESQUERDO: EFETIVO + TELEMETRIA / MIRA PADRÃO DE HACKERS */}
       <aside
         aria-labelledby="roster-rail-title"
         className={`${ui.bracketBox} ${mobilePane === 'roster' ? 'flex' : 'hidden'} lg:flex flex-col flex-1 min-h-0 overflow-hidden`}
@@ -186,20 +222,27 @@ export default function HuntersAppTab({ view, config, sendAction, onFocusSectorO
           })}
         </ul>
 
-        {/* Mira de Hackers */}
+        {/* Painel de Telemetria & Mira Padrão de Hackers */}
         <section aria-labelledby="hacker-target-title" className="p-2.5 border-t border-[#252b24] bg-[#0d100d] space-y-1.5 shrink-0">
-          <h3 id="hacker-target-title" className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#9ca698] font-bold">
-            MIRA DE HACKERS // ALVO
-          </h3>
-          <div role="group" aria-label="Alvo para ataques de Hackers" className="grid grid-cols-1 gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 id="hacker-target-title" className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#9ca698] font-bold">
+              ALVO PADRÃO DE HACKERS
+            </h3>
+            <span className="text-[9.5px] font-mono text-[#788274]">{opponents.length} RIVAIS</span>
+          </div>
+          <div role="group" aria-label="Alvo padrão para ataques de Hackers" className="grid grid-cols-1 gap-1.5">
             {opponents.map((opp) => {
-              const active = targetOpp?.teamId === opp.teamId;
+              const active = defaultTargetOpp?.teamId === opp.teamId;
+              const isBusy = Boolean(opp.isHackBusy) || outgoingHacks.some((h) => h.targetTeamId === opp.teamId);
               return (
                 <button
                   key={opp.teamId}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setTargetTeamId(opp.teamId)}
+                  onClick={() => {
+                    setGlobalTargetId(opp.teamId);
+                    if (mobilePane === 'roster') setMobilePane('board');
+                  }}
                   className={`min-h-[44px] px-2.5 py-2 text-left text-xs font-mono border space-y-1 cursor-pointer touch-manipulation ${
                     active
                       ? 'bg-[#1c211b] border-[#eab042] text-[#f0eadc]'
@@ -211,7 +254,9 @@ export default function HuntersAppTab({ view, config, sendAction, onFocusSectorO
                       <span aria-hidden="true" style={{ color: opp.color }}>■</span> {opp.codename.toUpperCase()}
                     </span>
                     {opp.status === TEAM_STATUS.EXTRACTING ? (
-                      <span className="text-[9.5px] text-[#f2958d] font-black shrink-0">EXTRAINDO!</span>
+                      <span className="text-[9.5px] text-[#f2958d] font-black shrink-0 animate-pulse">EXTRAINDO!</span>
+                    ) : isBusy ? (
+                      <span className="text-[9.5px] text-[#f0a56b] font-black shrink-0">⚡ SOB HACK</span>
                     ) : opp.lockdownRemaining > 0 ? (
                       <span className="text-[9.5px] text-[#53b0be] font-black shrink-0 tabular-nums">LOCK {opp.lockdownRemaining}s</span>
                     ) : (
@@ -278,34 +323,6 @@ export default function HuntersAppTab({ view, config, sendAction, onFocusSectorO
           </dl>
         </header>
 
-        {/* Seletor rápido de Alvo Hacker no Mobile (evita trocar de painel só para mirar!) */}
-        {showHackers && hackerOffers.length > 0 && opponents.length > 0 && (
-          <div className="lg:hidden bg-[#120e0e] border-b border-[#3a2220] px-2.5 py-1.5 flex items-center gap-2 font-mono text-[10.5px] overflow-x-auto shrink-0">
-            <span className="text-[#f2958d] font-black shrink-0">ALVO:</span>
-            <div role="group" aria-label="Selecionar alvo rápido para Hackers" className={`${ui.noScrollbar} flex items-center gap-1.5 whitespace-nowrap`}>
-              {opponents.map((opp) => {
-                const active = targetOpp?.teamId === opp.teamId;
-                return (
-                  <button
-                    key={opp.teamId}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setTargetTeamId(opp.teamId)}
-                    className={`min-h-[34px] px-2 py-0.5 border font-bold cursor-pointer touch-manipulation ${
-                      active
-                        ? 'bg-[#2a1716] border-[#eab042] text-[#f5c45e]'
-                        : 'bg-[#0b0d0b] border-[#2c2524] text-[#a6afa2]'
-                    }`}
-                  >
-                    <span aria-hidden="true" style={{ color: opp.color }}>■</span> {opp.codename} ({opp.progressLabel})
-                    {opp.lockdownRemaining > 0 ? ` 🔒${opp.lockdownRemaining}s` : ''}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         {/* Barra de Hackers enviados em curso */}
         {outgoingHacks.length > 0 && (
           <div role="status" className="bg-[#241312] border-b border-[#de5246] px-3 py-1.5 flex flex-wrap items-center gap-3 text-xs font-mono text-[#f2958d] shrink-0">
@@ -319,7 +336,7 @@ export default function HuntersAppTab({ view, config, sendAction, onFocusSectorO
 
         <div className={`${ui.scrollThin} flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-3 space-y-3`}>
           <p className="text-[11px] font-mono text-[#959f90] border-b border-[#1f251e] pb-2">
-            REDE GLOBAL // TODAS AS EQUIPES DISPUTAM OS MESMOS CONTRATOS, CAÇADORES E HACKERS ABAIXO.
+            REDE GLOBAL // DISPUTE CONTRATOS, RECRUTE CAÇADORES E ESCOLHA O ALVO DE CADA HACKER DIRETO NO CARTÃO.
           </p>
 
           {visibleCount === 0 && (
@@ -353,21 +370,40 @@ export default function HuntersAppTab({ view, config, sendAction, onFocusSectorO
               </li>
             ))}
 
-            {/* Hackers disponíveis */}
+            {/* Hackers disponíveis — AGORA COM SELETOR DE ALVO DIRETO DENTRO DE CADA CARTÃO! */}
             {showHackers && hackerOffers.map((offer) => {
               const pct = Math.max(0, Math.round((offer.expiresIn / Math.max(1, offer.totalLife)) * 100));
-              const extractingOpp = opponents.find((o) => o.status === TEAM_STATUS.EXTRACTING);
-              const effTarget = offer.op.requiresExtracting ? extractingOpp : targetOpp;
               const bypassLock = Boolean(offer.op.requiresExtracting || offer.isEmergencyEmp);
-              const targetLocked = effTarget && !bypassLock && effTarget.lockdownRemaining > 0;
-              const targetUnderHack = effTarget && outgoingHacks.some((h) => h.targetTeamId === effTarget.teamId);
+              const extractingOpps = opponents.filter((o) => o.status === TEAM_STATUS.EXTRACTING);
+              const candidateOpps = offer.op.requiresExtracting ? extractingOpps : opponents;
+
+              const preferredId = cardTargetOverrides[offer.id] || defaultTargetOpp?.teamId;
+              const effTarget =
+                candidateOpps.find((o) => o.teamId === preferredId) ||
+                candidateOpps.find((o) => !o.isHackBusy && (bypassLock || o.lockdownRemaining === 0)) ||
+                candidateOpps[0] ||
+                null;
+
+              const targetLocked = Boolean(effTarget && !bypassLock && effTarget.lockdownRemaining > 0);
+              const targetBusy = Boolean(
+                effTarget &&
+                  (effTarget.isHackBusy || outgoingHacks.some((h) => h.targetTeamId === effTarget.teamId))
+              );
+
+              const defensePreview = effTarget
+                ? getTwoAxisHackerPreview({
+                    hackerRank: offer.rank,
+                    firewallLevel: effTarget.firewallLevel || 0,
+                    config,
+                  })
+                : null;
 
               let reason = null;
               if (isRecovering) reason = `CONGELADO (${me.recoverRemaining}s)`;
-              else if (offer.op.requiresExtracting && !extractingOpp) reason = 'NINGUÉM EXTRAINDO';
+              else if (offer.op.requiresExtracting && extractingOpps.length === 0) reason = 'NINGUÉM EXTRAINDO';
               else if (!effTarget) reason = 'SELECIONE UM ALVO';
+              else if (targetBusy) reason = `${effTarget.codename.toUpperCase()} OCUPADO`;
               else if (targetLocked) reason = `${effTarget.codename.toUpperCase()} EM LOCKDOWN (${effTarget.lockdownRemaining}s)`;
-              else if (targetUnderHack) reason = 'ATAQUE JÁ EM CURSO';
               else if (me.credits < offer.cost) reason = `FALTA $${offer.cost - me.credits} ($${offer.cost})`;
 
               return (
@@ -377,21 +413,99 @@ export default function HuntersAppTab({ view, config, sendAction, onFocusSectorO
                       offer.isEmergencyEmp ? 'bg-[#2a1111] border-[#de5246]' : 'bg-[#1a1212] border-[#b0473f]'
                     }`}
                   >
-                    <div>
-                      <header className="flex justify-between items-center text-[10px] font-mono">
-                        <span className="font-black px-1.5 py-0.5 bg-[#de5246] text-[#090b09]">
-                          {offer.isEmergencyEmp ? 'EMP EMERGÊNCIA' : `HACKER // RANK ${offer.rank}`}
-                        </span>
-                        <time className="text-[#d5d0c3] tabular-nums">{offer.expiresIn}s</time>
-                      </header>
-                      <h3 className="text-sm font-mono font-black text-[#f0eadc] mt-1.5">{offer.codename}</h3>
-                      <p className="text-xs font-bold text-[#eab042]">{offer.op.label}</p>
-                      <p className="text-[11.5px] text-[#b8b2a7] mt-0.5">{offer.op.desc}</p>
-                      <progress value={offer.expiresIn} max={Math.max(1, offer.totalLife)} aria-label={`Tempo restante: ${offer.expiresIn}s`} className="sr-only" />
-                      <div aria-hidden="true" className="w-full h-1 bg-[#291b1a] mt-2">
-                        <div className="h-full bg-[#de5246]" style={{ width: `${pct}%` }} />
+                    <div className="space-y-2">
+                      <div>
+                        <header className="flex justify-between items-center text-[10px] font-mono">
+                          <span className="font-black px-1.5 py-0.5 bg-[#de5246] text-[#090b09]">
+                            {offer.isEmergencyEmp ? 'EMP EMERGÊNCIA' : `HACKER // RANK ${offer.rank}`}
+                          </span>
+                          <time className="text-[#d5d0c3] tabular-nums">{offer.expiresIn}s</time>
+                        </header>
+                        <h3 className="text-sm font-mono font-black text-[#f0eadc] mt-1.5">{offer.codename}</h3>
+                        <p className="text-xs font-bold text-[#eab042]">{offer.op.label}</p>
+                        <p className="text-[11.5px] text-[#b8b2a7] mt-0.5">{offer.op.desc}</p>
+                        <progress value={offer.expiresIn} max={Math.max(1, offer.totalLife)} aria-label={`Tempo restante: ${offer.expiresIn}s`} className="sr-only" />
+                        <div aria-hidden="true" className="w-full h-1 bg-[#291b1a] mt-2">
+                          <div className="h-full bg-[#de5246]" style={{ width: `${pct}%` }} />
+                        </div>
                       </div>
+
+                      {/* SELETOR DIRETO DE ALVO NO PRÓPRIO CARTÃO */}
+                      {candidateOpps.length > 0 && (
+                        <div className="space-y-1.5 pt-1 border-t border-[#2e1d1c]">
+                          <span className="block text-[9.5px] font-mono uppercase tracking-wider text-[#c5a9a6] font-bold">
+                            {candidateOpps.length > 1 ? 'ESCOLHA O ALVO:' : 'ALVO TRAVADO:'}
+                          </span>
+
+                          <div
+                            role="group"
+                            aria-label={`Escolher alvo para ${offer.codename}`}
+                            className={`grid gap-1 ${
+                              candidateOpps.length === 1
+                                ? 'grid-cols-1'
+                                : candidateOpps.length === 2
+                                ? 'grid-cols-2'
+                                : 'grid-cols-3'
+                            }`}
+                          >
+                            {candidateOpps.map((opp) => {
+                              const isPicked = effTarget?.teamId === opp.teamId;
+                              const oppBusy =
+                                Boolean(opp.isHackBusy) ||
+                                outgoingHacks.some((h) => h.targetTeamId === opp.teamId);
+                              const oppLocked = !bypassLock && opp.lockdownRemaining > 0;
+                              const unavailable = oppBusy || oppLocked;
+
+                              return (
+                                <button
+                                  key={opp.teamId}
+                                  type="button"
+                                  aria-pressed={isPicked}
+                                  onClick={() => selectCardTarget(offer.id, opp.teamId)}
+                                  className={`min-h-[36px] px-1.5 py-1 border font-mono text-[10px] text-left flex flex-col justify-center cursor-pointer touch-manipulation ${
+                                    isPicked
+                                      ? 'bg-[#2b1a14] border-[#eab042] text-[#f5c45e]'
+                                      : unavailable
+                                      ? 'bg-[#120e0e] border-[#261d1d] text-[#7c7474] opacity-75 hover:opacity-100'
+                                      : 'bg-[#110d0d] border-[#382726] text-[#d5ccc6] hover:border-[#eab042]/70'
+                                  }`}
+                                >
+                                  <span className="font-bold truncate flex items-center gap-1">
+                                    <span aria-hidden="true" className="w-1.5 h-1.5 inline-block shrink-0" style={{ backgroundColor: opp.color }} />
+                                    <span className="truncate">{opp.codename}</span>
+                                  </span>
+                                  <span className="text-[9px] tabular-nums truncate">
+                                    {opp.status === TEAM_STATUS.EXTRACTING ? (
+                                      <strong className="text-[#f2958d]">★ EXTR!</strong>
+                                    ) : oppBusy ? (
+                                      <span className="text-[#f0a56b]">⚡ OCUP.</span>
+                                    ) : oppLocked ? (
+                                      <span className="text-[#53b0be]">🔒 {opp.lockdownRemaining}s</span>
+                                    ) : (
+                                      <span className="text-[#9ca698]">{opp.progressLabel} • {opp.creditsLabel}</span>
+                                    )}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Resumo tático do alvo selecionado (Firewall + janela defensiva) */}
+                          {effTarget && defensePreview && (
+                            <p className="text-[9.5px] font-mono text-[#a6afa2] flex items-center justify-between gap-2 bg-[#120c0c] px-2 py-1 border border-[#2a1b1a]">
+                              <span>
+                                DEF: <strong className="text-[#53b0be]">FW{effTarget.firewallLevel}</strong>
+                                {effTarget.firewallLevel >= 2 ? ' (-35% dano)' : ''}
+                              </span>
+                              <span className="tabular-nums">
+                                JANELA: <strong className="text-[#ece6d8]">{defensePreview.timeRange}</strong>
+                              </span>
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
+
                     <button
                       type="button"
                       disabled={Boolean(reason)}

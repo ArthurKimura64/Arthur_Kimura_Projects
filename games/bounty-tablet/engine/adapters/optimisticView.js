@@ -461,11 +461,14 @@ export function applyOptimisticActionToView({ view, type, payload = {}, config }
   if (type === ACTION_TYPES.HIRE_HACKER_OFFER) {
     const offer = view.hackerOffers.find((o) => o.id === payload.offerId);
     const target = view.opponents.find((o) => o.teamId === payload.targetTeamId);
-    if (!offer || !target || me.credits < offer.cost) return view;
+    if (!offer || !target || target.isHackBusy || me.credits < offer.cost) return view;
 
     return {
       ...view,
       me: { ...me, credits: me.credits - offer.cost },
+      opponents: view.opponents.map((opp) =>
+        opp.teamId === target.teamId ? { ...opp, isHackBusy: true } : opp
+      ),
       hackerOffers: view.hackerOffers.filter((o) => o.id !== offer.id),
       myHacks: [
         ...view.myHacks,

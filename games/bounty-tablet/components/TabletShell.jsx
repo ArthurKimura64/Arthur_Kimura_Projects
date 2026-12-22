@@ -42,6 +42,8 @@ export default function TabletShell({
   const [mobileRadioFilter, setMobileRadioFilter] = useState('all');
   const [lastSeenLogId, setLastSeenLogId] = useState(null);
   const [focusSectorId, setFocusSectorId] = useState(null);
+  const [hackTargetTeamId, setHackTargetTeamId] = useState(null);
+  const [networkFilter, setNetworkFilter] = useState('all');
   const [toastMsg, setToastMsg] = useState(null);
 
   const { ready, mode, paused, lastError, connectionState, pendingActions, view, edges, config, actions } = useMatchSession({
@@ -66,6 +68,13 @@ export default function TabletShell({
   const handleFocusSectorOnMap = (sectorId) => {
     setFocusSectorId(sectorId);
     setTab('map');
+  };
+
+  const handleTargetRivalForHack = (teamId) => {
+    setHackTargetTeamId(teamId);
+    setNetworkFilter(view?.hackerOffers?.length > 0 ? 'hackers' : 'all');
+    setInspectedOppId(null);
+    setTab('app');
   };
 
   const closeAllOverlays = () => {
@@ -515,13 +524,10 @@ export default function TabletShell({
 
             <button
               type="button"
-              onClick={() => {
-                setInspectedOppId(null);
-                setTab('app');
-              }}
+              onClick={() => handleTargetRivalForHack(inspectedOpp.teamId)}
               className={`${ui.cutBtn} w-full min-h-[44px] sm:min-h-[36px] py-2 bg-[#de5246] hover:bg-[#eb6357] text-[#090b09] text-xs font-black uppercase cursor-pointer`}
             >
-              IR PARA HACKERS NA REDE [2] →
+              MIRAR {inspectedOpp.codename.toUpperCase()} NA REDE [2] →
             </button>
           </dialog>
         </div>
@@ -628,6 +634,10 @@ export default function TabletShell({
             config={config}
             sendAction={actions.sendAction}
             onFocusSectorOnMap={handleFocusSectorOnMap}
+            selectedHackTargetId={hackTargetTeamId}
+            onSelectHackTarget={setHackTargetTeamId}
+            filter={networkFilter}
+            onChangeFilter={setNetworkFilter}
           />
         )}
         {tab === 'equip' && <EquipmentTab view={view} config={config} sendAction={actions.sendAction} />}

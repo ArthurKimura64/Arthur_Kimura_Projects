@@ -64,6 +64,7 @@ const opp2 = view1.opponents.find((o) => o.teamId === 'team_2');
 assert(typeof opp2.credits === 'number' && opp2.creditsLabel === `$${opp2.credits}`, 'Créditos do rival visíveis naturalmente');
 assert(opp2.firewallLevel === 1, 'Firewall do rival visível naturalmente');
 assert(opp2.rosterTotal === 2 && opp2.idleCount === 2, 'Roster do rival visível naturalmente');
+assert(opp2.isHackBusy === false, 'Rival livre deve projetar isHackBusy=false');
 
 // 2. Teste do localAdapter (fluxo completo Solo offline)
 const adapter = createLocalAdapter({ config, world, humanUserId: 'uuid-arthur', humanCodename: 'Kimura' });

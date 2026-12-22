@@ -107,8 +107,11 @@ function projectOpponent({ state, opponent, config }) {
   const injuredCount = opponent.roster.filter((h) => h.status === HUNTER_STATUS.INJURED).length;
   const lockdownRemaining = Math.max(0, (opponent.lockdownUntil || 0) - state.elapsed);
   const income = getTeamIncomeBreakdown({ state, teamId: opponent.teamId, config });
+  const isHackBusy =
+    state.activeHacks.some((h) => h.targetTeamId === opponent.teamId) ||
+    (!opponent.isBot && Boolean(opponent.activeModal));
 
-  // Telemetria pública natural (sem precisar de Spyware) — mantendo em segredo o Tesouro e pistas privadas!
+  // Telemetria pública natural — mantendo em segredo o Tesouro, pistas privadas e detalhes internos!
   return {
     teamId: opponent.teamId,
     codename: opponent.codename,
@@ -118,6 +121,7 @@ function projectOpponent({ state, opponent, config }) {
     recoverRemaining: opponent.recoverRemaining,
     extractingRemaining: opponent.extractingRemaining,
     lockdownRemaining,
+    isHackBusy,
     ownedCount: owned.length,
     minerCount,
     displayPercent: exactPercent,
