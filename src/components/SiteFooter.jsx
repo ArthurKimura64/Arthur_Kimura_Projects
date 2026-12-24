@@ -1,10 +1,10 @@
-import Link from "next/link";
-import { ArrowUp, BriefcaseBusiness, Code2, Mail } from "lucide-react";
-import { getActiveContacts } from "../data/profile";
+import { Link } from 'react-router-dom';
+import { ArrowUp, Code2, Mail } from 'lucide-react';
+import { GAMES_URL, PROFILE, getActiveContacts } from '../data/profile.js';
+import CopyEmailButton from './CopyEmailButton.jsx';
 
 const CONTACT_ICONS = {
   github: Code2,
-  linkedin: BriefcaseBusiness,
   email: Mail,
 };
 
@@ -22,15 +22,15 @@ export default function SiteFooter() {
           <span>© {year} Arthur Kimura</span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
           {contacts.map((contact) => {
             const Icon = CONTACT_ICONS[contact.id] || Mail;
             return (
               <a
                 key={contact.id}
                 href={contact.href}
-                target={contact.external ? "_blank" : undefined}
-                rel={contact.external ? "noreferrer" : undefined}
+                target={contact.external ? '_blank' : undefined}
+                rel={contact.external ? 'noreferrer' : undefined}
                 aria-label={contact.label}
                 className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 transition-colors hover:bg-panel-alt hover:text-ink"
               >
@@ -39,12 +39,21 @@ export default function SiteFooter() {
               </a>
             );
           })}
+          <CopyEmailButton email={PROFILE.email} compact />
           <Link
-            href="/ferramentas/"
+            to="/ferramentas"
             className="rounded-full px-2.5 py-1.5 transition-colors hover:bg-panel-alt hover:text-ink"
           >
             Ferramentas
           </Link>
+          <a
+            href={GAMES_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-full px-2.5 py-1.5 transition-colors hover:bg-panel-alt hover:text-ink"
+          >
+            Jogos
+          </a>
           <a
             href="#inicio"
             className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 transition-colors hover:bg-panel-alt hover:text-ink"

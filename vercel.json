@@ -1,0 +1,29 @@
+{
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
+      ]
+    }
+  ],
+  "redirects": [
+    { "source": "/ferramentas/editor-de-pdf", "destination": "/ferramentas/editor-de-pdf/", "permanent": true },
+    { "source": "/ferramentas/editor-de-mapas", "destination": "/ferramentas/editor-de-mapas/", "permanent": true },
+    { "source": "/ferramentas/il2cpp-studio", "destination": "/ferramentas/il2cpp-studio/", "permanent": true },
+    { "source": "/ferramentas/extrator-de-il2cpp", "destination": "/ferramentas/il2cpp-studio/", "permanent": true },
+    { "source": "/ferramentas/extrator-de-il2cpp/:path*", "destination": "/ferramentas/il2cpp-studio/", "permanent": true },
+    { "source": "/app/ferramentas/editor-de-pdf/:path*", "destination": "/ferramentas/editor-de-pdf/", "permanent": true },
+    { "source": "/app/ferramentas/editor-de-mapas/:path*", "destination": "/ferramentas/editor-de-mapas/", "permanent": true },
+    { "source": "/app/ferramentas/extrator-de-il2cpp/:path*", "destination": "/ferramentas/il2cpp-studio/", "permanent": true },
+    { "source": "/app/ferramentas/il2cpp-studio/:path*", "destination": "/ferramentas/il2cpp-studio/", "permanent": true }
+  ],
+  "rewrites": [
+    {
+      "source": "/((?!ferramentas/(?:editor-de-pdf|editor-de-mapas|il2cpp-studio)(?:/.*)?$|assets/|favicon\\.svg|og-image\\.svg|robots\\.txt|sitemap\\.xml).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

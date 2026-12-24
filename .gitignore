@@ -1,12 +1,12 @@
 node_modules/
 dist/
+jogos/node_modules/
+jogos/dist/
 .vercel/
-node_modules/
 .next/
 out/
-/node_modules
-/.nextw
-/out
 .DS_Store
 *.log
 .env*
+!.env.example
+!jogos/.env.example

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <rect width="1200" height="630" fill="#131314" />
+  <rect x="64" y="64" width="1072" height="502" rx="32" fill="#1e1f20" stroke="#333537" stroke-width="2" />
+  <rect x="116" y="136" width="84" height="84" rx="22" fill="#8ab4f8" />
+  <text x="158" y="191" text-anchor="middle" font-family="Plus Jakarta Sans, Inter, system-ui, sans-serif" font-size="40" font-weight="700" fill="#062e6f">ak</text>
+  <text x="116" y="294" font-family="Plus Jakarta Sans, Inter, system-ui, sans-serif" font-size="56" font-weight="700" fill="#e3e3e3">Arthur Issao Kimura</text>
+  <text x="116" y="352" font-family="Inter, system-ui, sans-serif" font-size="28" fill="#8ab4f8">Ciências da Computação • Portfólio &amp; Ferramentas Web</text>
+  <text x="116" y="424" font-family="Inter, system-ui, sans-serif" font-size="22" fill="#9aa0a6">SlidePDF Studio  •  IL2CPP &amp; .NET Studio  •  Editor de Mapa SVG</text>
+  <rect x="116" y="468" width="268" height="44" rx="22" fill="#282a2c" stroke="#444746" />
+  <text x="250" y="497" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="18" fill="#e3e3e3">100% no navegador</text>
+</svg>

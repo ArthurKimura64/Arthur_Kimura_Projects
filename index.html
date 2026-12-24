@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8f9fa" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131314" />
+    <title>Arthur Issao Kimura — Portfólio e Ferramentas</title>
+    <meta
+      name="description"
+      content="Portfólio pessoal de Arthur Issao Kimura, estudante de Ciências da Computação na Universidade Anhembi Morumbi. Projetos, ferramentas web gratuitas no navegador e trajetória acadêmica."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="Arthur Issao Kimura" />
+    <meta property="og:title" content="Arthur Issao Kimura — Portfólio e Ferramentas" />
+    <meta
+      property="og:description"
+      content="Ferramentas web gratuitas no navegador (SlidePDF Studio, IL2CPP Studio, Editor de Mapa SVG) e trajetória acadêmica."
+    />
+    <meta property="og:image" content="/og-image.svg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Arthur Issao Kimura — Portfólio e Ferramentas" />
+    <meta name="twitter:description" content="Portfólio e ferramentas web criadas por Arthur Issao Kimura." />
+    <meta name="twitter:image" content="/og-image.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (() => {
+        try {
+          const saved = localStorage.getItem("ak_theme");
+          if (saved === "dark" || saved === "light") {
+            document.documentElement.dataset.theme = saved;
+          } else {
+            const prefersDark =
+              window.matchMedia &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches;
+            document.documentElement.dataset.theme = prefersDark ? "dark" : "light";
+          }
+        } catch {}
+      })();
+    </script>
+  </head>
+  <body class="min-h-screen bg-surface font-sans text-ink antialiased selection:bg-brand-soft selection:text-brand">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

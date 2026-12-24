@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Editor de Mapa SVG — Casas, Caminhos, Portais &amp; Objetos</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body>
+  <div class="app-shell">
+    <!-- Barra Superior -->
+    <header class="topbar">
+      <div class="row" style="gap:10px;align-items:center">
+        <a href="/ferramentas" class="btn" style="text-decoration:none;white-space:nowrap" title="Voltar ao catálogo de ferramentas">← Ferramentas</a>
+        <div class="brand">
+          <h1>🗺️ Editor de Mapa SVG — Casas, Caminhos, Portais &amp; Objetos</h1>
+          <small id="header-stats">0 P.C. • 0 normais • 0 caminhos • 0 portais • 0 objetos</small>
+        </div>
+      </div>
+
+      <nav class="row" id="tools-nav" aria-label="Ferramentas"></nav>
+
+      <div class="row">
+        <button type="button" class="btn" id="btn-undo" title="Desfazer (Ctrl+Z)" disabled>↩</button>
+        <input type="file" id="input-image-file" accept="image/*" class="hidden" />
+        <button type="button" class="btn btn-sky" id="btn-load-image">🖼️ Imagem</button>
+        <input type="file" id="input-json-file" accept=".json,application/json" class="hidden" />
+        <button type="button" class="btn" id="btn-import-json">📂 Importar</button>
+        <button type="button" class="btn btn-primary" id="btn-export-json">💾 JSON</button>
+        <button type="button" class="btn btn-purple" id="btn-svg-studio" title="Personalizar e visualizar o SVG final em tempo real">🎨 Estúdio SVG</button>
+        <button type="button" class="btn btn-success" id="btn-export-svg">✨ SVG</button>
+      </div>
+    </header>
+
+    <!-- Sub-barra -->
+    <div class="subbar">
+      <div class="row">
+        <span class="muted label-strong">Região:</span>
+        <div class="row" id="regions-bar"></div>
+      </div>
+
+      <div class="row subbar-controls">
+        <label class="check-row check-row-sm">
+          <span>Arte: <strong id="opacity-val">65%</strong></span>
+          <input type="range" id="range-opacity" class="range-sm" min="0" max="100" step="5" value="65" />
+        </label>
+        <label class="check-row check-row-sm" title="Controla a espessura visual das linhas e casas do SVG">
+          <span>Traço: <strong id="svg-scale-val">1.0x</strong></span>
+          <input type="range" id="range-svg-scale" class="range-xs" min="0.5" max="2.5" step="0.1" value="1.0" />
+        </label>
+        <label class="check-row check-row-sm" title="Alinha automaticamente X/Y com casas vizinhas">
+          <input type="checkbox" id="chk-smart-snap" checked />
+          <span>🧲 Alinhar</span>
+        </label>
+        <label class="check-row check-row-sm">
+          <input type="checkbox" id="chk-svg-layer" checked />
+          <span>SVG</span>
+        </label>
+        <label class="check-row check-row-sm">
+          <input type="checkbox" id="chk-meter-dots" checked />
+          <span>Casas</span>
+        </label>
+        <label class="check-row check-row-sm">
+          <input type="checkbox" id="chk-portals" checked />
+          <span>Portais</span>
+        </label>
+        <label class="check-row check-row-sm">
+          <input type="checkbox" id="chk-labels" checked />
+          <span>Rótulos</span>
+        </label>
+        <button type="button" class="btn btn-xs" id="btn-fit">🎯 Centralizar</button>
+      </div>
+    </div>
+
+    <!-- Workspace -->
+    <div class="workspace">
+      <div class="canvas-viewport" id="canvas-viewport">
+        <div class="hud-top">
+          <span class="hint-pill" id="tool-hint"></span>
+          <span class="status-toast hidden" id="status-toast"></span>
+        </div>
+
+        <div class="empty-image-overlay" id="empty-image-overlay">
+          <div class="empty-image-card">
+            <div class="empty-image-icon">🖼️</div>
+            <p class="empty-image-text">
+              Arraste a imagem do tabuleiro (<code>mapa jogo.png</code>) para cá ou clique abaixo para desenhar
+              <strong>Casas</strong>, <strong>Caminhos</strong>, <strong>Portais</strong> e <strong>Objetos</strong>.
+            </p>
+            <button type="button" class="btn btn-primary w-full" id="btn-empty-load-image">
+              🖼️ Selecionar Imagem do Tabuleiro
+            </button>
+          </div>
+        </div>
+
+        <div class="canvas-stage" id="canvas-stage">
+          <img id="board-image" alt="Tabuleiro base" draggable="false" class="hidden" />
+          <svg id="map-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+
+        <div class="floating-path-dock hidden" id="floating-path-dock"></div>
+      </div>
+
+      <aside class="sidebar" id="sidebar"></aside>
+    </div>
+  </div>
+
+  <!-- Estúdio & Prévia ao Vivo do SVG Personalizado -->
+  <div class="svg-studio-backdrop hidden" id="svg-studio-modal" role="dialog" aria-modal="true" aria-labelledby="svg-studio-title">
+    <div class="svg-studio-dialog">
+      <header class="svg-studio-header">
+        <div>
+          <h2 id="svg-studio-title">🎨 Estúdio de Exportação SVG Personalizado</h2>
+          <small class="muted" id="svg-studio-meta">Prévia em tempo real — todas as opções ficam salvas no JSON do mapa.</small>
+        </div>
+        <div class="row">
+          <button type="button" class="btn btn-xs btn-sky" id="btn-studio-zoom">🔍 Alternar Zoom (Ajustar / 100%)</button>
+          <button type="button" class="btn btn-xs" id="btn-studio-copy">📋 Copiar SVG</button>
+          <button type="button" class="btn btn-xs btn-success" id="btn-studio-download">✨ Baixar MapOverlay.svg</button>
+          <button type="button" class="btn btn-xs btn-danger" id="btn-studio-close" title="Fechar (Esc)">✕</button>
+        </div>
+      </header>
+      <div class="svg-studio-body">
+        <div class="svg-studio-stage" id="svg-studio-stage">
+          <div class="svg-studio-preview" id="svg-studio-preview"></div>
+        </div>
+        <aside class="svg-studio-panel" id="svg-studio-panel"></aside>
+      </div>
+    </div>
+  </div>
+
+  <script src="./topology.js" defer></script>
+  <script src="./svg-export.js" defer></script>
+  <script src="./editor.js" defer></script>
+</body>
+
+</html>
