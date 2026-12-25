@@ -23,7 +23,7 @@ export function useBountyLobby({ user, configured }) {
   const authedCall = useCallback(async (path, { method = 'GET', body = null } = {}) => {
     const token = await getAccessToken();
     if (!token) {
-      return { ok: false, error: { code: 'UNAUTHENTICATED', message: 'Faça login em /login para jogar online.' } };
+      return { ok: false, error: { code: 'UNAUTHENTICATED', message: 'Faça login em "/jogos/login" para jogar online.' } };
     }
 
     try {

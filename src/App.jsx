@@ -1,10 +1,13 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import HomePage from './pages/HomePage.jsx';
 import FerramentasPage from './pages/FerramentasPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
-import { GAMES_URL } from './data/profile.js';
+import GamesHubPage from './pages/GamesHubPage.jsx';
+import LoginPage from './pages/LoginPage.jsx';
+import BountyTabletPage from './pages/BountyTabletPage.jsx';
+import { GAMES } from './data/games.js';
 
 function ScrollToHash() {
   const { pathname, hash } = useLocation();
@@ -21,22 +24,6 @@ function ScrollToHash() {
   }, [pathname, hash]);
 
   return null;
-}
-
-function RedirectToGames() {
-  const { pathname, search, hash } = useLocation();
-
-  useEffect(() => {
-    const subpath = pathname.replace(/^\/jogos\/?/, '');
-    const target = subpath ? `${GAMES_URL}/${subpath}${search}${hash}` : `${GAMES_URL}${search}${hash}`;
-    window.location.replace(target);
-  }, [pathname, search, hash]);
-
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-surface px-5 text-center text-ink">
-      <p className="text-sm text-ink-muted">Redirecionando para a Área de Jogos...</p>
-    </div>
-  );
 }
 
 function StaticToolRedirect({ to }) {
@@ -67,8 +54,14 @@ export default function App() {
           <Route path="/app/ferramentas/editor-de-pdf/*" element={<StaticToolRedirect to="/ferramentas/editor-de-pdf/" />} />
           <Route path="/app/ferramentas/editor-de-mapas/*" element={<StaticToolRedirect to="/ferramentas/editor-de-mapas/" />} />
           <Route path="/app/ferramentas/extrator-de-il2cpp/*" element={<StaticToolRedirect to="/ferramentas/il2cpp-studio/" />} />
-          <Route path="/jogos" element={<RedirectToGames />} />
-          <Route path="/jogos/*" element={<RedirectToGames />} />
+
+          {/* Área de Jogos integrada */}
+          <Route path="/jogos" element={<GamesHubPage games={GAMES} />} />
+          <Route path="/jogos/" element={<GamesHubPage games={GAMES} />} />
+          <Route path="/jogos/login" element={<LoginPage />} />
+          <Route path="/jogos/bounty-tablet" element={<BountyTabletPage />} />
+          <Route path="/jogos/*" element={<Navigate to="/jogos" replace />} />
+
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>

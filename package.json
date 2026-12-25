@@ -5,17 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:all": "node scripts/dev-all.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "dev:jogos": "npm --prefix jogos run dev",
-    "build:jogos": "npm --prefix jogos run build",
-    "lint:jogos": "npm --prefix jogos run lint",
-    "test:tutorial": "node jogos/src/games/bounty-tablet/engine/tutorial/verifyTutorial.mjs",
-    "verify": "npm run lint && npm run build && npm run lint:jogos && npm run build:jogos && npm run test:tutorial"
+    "test:tutorial": "node src/games/bounty-tablet/engine/tutorial/verifyTutorial.mjs",
+    "verify": "npm run lint && npm run build && npm run test:tutorial"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
+    "@vercel/functions": "^3.1.0",
     "lucide-react": "^1.92.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

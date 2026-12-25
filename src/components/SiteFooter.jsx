@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ArrowUp, Code2, Mail } from 'lucide-react';
-import { GAMES_URL, PROFILE, getActiveContacts } from '../data/profile.js';
+import { PROFILE, getActiveContacts } from '../data/profile.js';
 import CopyEmailButton from './CopyEmailButton.jsx';
 
 const CONTACT_ICONS = {
@@ -46,14 +46,13 @@ export default function SiteFooter() {
           >
             Ferramentas
           </Link>
-          <a
-            href={GAMES_URL}
+          <Link to="/jogos"
             target="_blank"
             rel="noreferrer"
             className="rounded-full px-2.5 py-1.5 transition-colors hover:bg-panel-alt hover:text-ink"
           >
             Jogos
-          </a>
+          </Link>
           <a
             href="#inicio"
             className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 transition-colors hover:bg-panel-alt hover:text-ink"

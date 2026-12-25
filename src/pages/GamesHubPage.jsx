@@ -15,14 +15,6 @@ import {
 import { useGameAuth } from '../hooks/useGameAuth.js';
 import ui from './gamesHub.module.css';
 
-const DEFAULT_PORTFOLIO_URL = import.meta.env.DEV
-  ? 'http://localhost:5173'
-  : 'https://arthur-kimura.vercel.app';
-
-const PORTFOLIO_URL = (
-  import.meta.env.VITE_PORTFOLIO_URL || DEFAULT_PORTFOLIO_URL
-).replace(/\/+$/, '');
-
 const ACCENT_STYLES = {
   amber: {
     badge: 'bg-[#241d0c] border-[#eab042]/60 text-[#eab042]',
@@ -89,13 +81,13 @@ export default function GamesHubPage({ games = [] }) {
 
   const activeCount = games.filter((g) => g.status !== 'em-breve').length;
 
-  return (
-    <div className={`${ui.portalBg} min-h-[100dvh] flex flex-col`}>
+return (
+    <div className={`${ui.portalBg} min-h-[100dvh] bg-[#060706] text-[#dfd9cb] flex flex-col`}>
       <header className="sticky top-0 z-40 border-b border-[#272d26] bg-[#080a08]/92 backdrop-blur-md">
         <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <Link
-              to="/"
+              to="/jogos"
               className="flex items-center gap-2.5 font-mono text-sm font-black tracking-[0.16em] text-[#eab042] hover:text-[#f5c45e] transition-colors"
             >
               <span className="grid h-8 w-8 place-items-center border border-[#eab042]/60 bg-[#1a150a] text-[#eab042]">
@@ -136,7 +128,7 @@ export default function GamesHubPage({ games = [] }) {
                   </strong>
                 </span>
                 <Link
-                  to="/login"
+                  to="/jogos/login"
                   className="inline-flex min-h-[36px] items-center gap-1.5 border border-[#2c332b] bg-[#101310] px-2.5 py-1 text-[11px] font-bold text-[#d5d0c3] transition hover:border-[#eab042] hover:text-[#eab042]"
                 >
                   <User className="h-3.5 w-3.5" aria-hidden="true" />
@@ -152,7 +144,7 @@ export default function GamesHubPage({ games = [] }) {
               </>
             ) : (
               <Link
-                to="/login"
+                to="/jogos/login"
                 className={`${ui.cutBtn} inline-flex min-h-[36px] items-center gap-1.5 bg-[#eab042] px-3.5 py-1.5 text-[11px] font-black uppercase tracking-wider text-[#090b09] transition hover:bg-[#f5c45e]`}
               >
                 <User className="h-3.5 w-3.5" aria-hidden="true" />
@@ -229,7 +221,7 @@ export default function GamesHubPage({ games = [] }) {
                   </Link>
 
                   <Link
-                    to="/login"
+                    to="/jogos/login"
                     className="inline-flex min-h-[48px] items-center justify-center gap-2 border border-[#343d33] bg-[#111511] px-4 py-3 font-mono text-xs font-bold uppercase tracking-wider text-[#d5d0c3] transition hover:border-[#62c370] hover:text-[#62c370]"
                   >
                     <Shield className="h-4 w-4" aria-hidden="true" />
@@ -477,7 +469,7 @@ export default function GamesHubPage({ games = [] }) {
             </p>
           </div>
           <Link
-            to="/login"
+            to="/jogos/login"
             className={`${ui.cutBtn} inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 bg-[#62c370] px-4 py-2 font-mono text-xs font-black uppercase tracking-wider text-[#090b09] transition hover:bg-[#77d484]`}
           >
             <User className="h-3.5 w-3.5" aria-hidden="true" />
@@ -493,12 +485,12 @@ export default function GamesHubPage({ games = [] }) {
             <span>AK {'//'} ARCADE — ÁREA INDEPENDENTE DE JOGOS</span>
           </div>
           <div className="flex items-center gap-4">
-            <Link to="/login" className="transition hover:text-[#eab042]">
+            <Link to="/jogos/login" className="transition hover:text-[#eab042]">
               Conta de Jogador
             </Link>
-            <a href={PORTFOLIO_URL} className="transition hover:text-[#dfd9cb]">
+            <Link to="/" className="transition hover:text-[#dfd9cb]">
               ← Voltar ao Portfólio
-            </a>
+            </Link>
           </div>
         </div>
       </footer>

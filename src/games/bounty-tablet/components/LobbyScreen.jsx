@@ -404,7 +404,7 @@ export default function LobbyScreen({
           ) : (
             <>
               <Link
-                to="/"
+                to="/jogos"
                 className="min-h-[36px] inline-flex items-center px-2.5 py-1 border border-[#2c332b] bg-[#101310] hover:border-[#eab042] text-[#9ca698] hover:text-[#eab042] text-[11px] font-bold touch-manipulation shrink-0"
                 title="Voltar para a Central de Jogos"
               >
@@ -428,7 +428,7 @@ export default function LobbyScreen({
                 <strong className="text-[#f0eadc] truncate">{profile?.nickname || user.email}</strong>
               </span>
               <Link
-                to="/login"
+                to="/jogos/login"
                 className="min-h-[36px] inline-flex items-center px-2.5 py-1 border border-[#2c332b] bg-[#101310] hover:border-[#eab042] text-[#d5d0c3] text-[11px] font-bold touch-manipulation"
               >
                 PERFIL
@@ -443,7 +443,7 @@ export default function LobbyScreen({
             </>
           ) : (
             <Link
-              to="/login"
+              to="/jogos/login"
               className={`${ui.cutBtn} min-h-[38px] inline-flex items-center px-3.5 py-1.5 bg-[#eab042] hover:bg-[#f5c45e] text-[#090b09] text-[11px] font-black uppercase`}
             >
               ENTRAR / CADASTRAR
@@ -846,7 +846,7 @@ export default function LobbyScreen({
                   </p>
                 ) : !user ? (
                   <Link
-                    to="/login"
+                    to="/jogos/login"
                     className={`${ui.cutBtn} min-h-[48px] flex items-center justify-center text-center w-full py-3 bg-[#eab042] hover:bg-[#f5c45e] text-[#090b09] font-mono text-xs font-black uppercase tracking-wider`}
                   >
                     FAZER LOGIN PARA CRIAR SALA →
@@ -925,7 +925,7 @@ export default function LobbyScreen({
 
                     {!user || !configured ? (
                       <p className="text-[11px] font-mono text-[#959f90] bg-[#0c0e0c] border border-[#222821] p-2.5">
-                        Faça login em <Link to="/login" className="text-[#eab042] underline">/login</Link> para ver salas abertas e jogar online.
+                        Faça login em <Link to="/jogos/login" className="text-[#eab042] underline">/jogos/login</Link> para ver salas abertas e jogar online.
                       </p>
                     ) : openRooms.length === 0 ? (
                       <p className="text-[11px] font-mono text-[#959f90] bg-[#0c0e0c] border border-[#222821] p-2.5">

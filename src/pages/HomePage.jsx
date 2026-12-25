@@ -24,7 +24,6 @@ import { getFeaturedProjects, getTools } from '../data/projects.js';
 import {
   ACHIEVEMENTS,
   EDUCATION,
-  GAMES_URL,
   PROFILE,
   SKILL_GROUPS,
   getActiveContacts,
@@ -97,8 +96,7 @@ export default function HomePage() {
                   <span>Ferramentas ({tools.length})</span>
                 </Link>
 
-                <a
-                  href={GAMES_URL}
+                <Link to="/jogos"
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-2 rounded-full border border-amber-500/35 bg-amber-50/70 px-5 py-3 text-sm font-medium text-amber-800 transition-colors hover:border-amber-500/60 hover:bg-amber-100/80 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20"
@@ -106,7 +104,7 @@ export default function HomePage() {
                   <Gamepad2 className="h-4 w-4" aria-hidden="true" />
                   <span>Área de Jogos</span>
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </a>
+                </Link>
               </div>
 
               <div className="mt-6 flex flex-wrap items-center gap-2">

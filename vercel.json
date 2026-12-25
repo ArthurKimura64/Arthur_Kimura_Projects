@@ -22,7 +22,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!ferramentas/(?:editor-de-pdf|editor-de-mapas|il2cpp-studio)(?:/.*)?$|assets/|favicon\\.svg|og-image\\.svg|robots\\.txt|sitemap\\.xml).*)",
+      "source": "/((?!api/|ferramentas/(?:editor-de-pdf|editor-de-mapas|il2cpp-studio)(?:/.*)?$|assets/|favicon\\.svg|og-image\\.svg|robots\\.txt|sitemap\\.xml).*)",
       "destination": "/index.html"
     }
   ]

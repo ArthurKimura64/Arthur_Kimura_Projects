@@ -9,7 +9,7 @@ import { createOnlineAdapter } from '../engine/adapters/onlineAdapter.js';
 import LobbyScreen from './LobbyScreen';
 import TabletShell from './TabletShell';
 
-// Orquestrador principal de `/bounty-tablet`:
+// Orquestrador principal de `/jogos/bounty-tablet`:
 // Alterna entre Boot/Lobby (Singleplayer + Multiplayer), Modo Solo/Tutorial e Partida Online.
 export default function BountyGameRoot() {
   const auth = useGameAuth();

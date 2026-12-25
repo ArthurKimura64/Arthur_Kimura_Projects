@@ -130,7 +130,7 @@ export default function LoginPage() {
           <div role="alert" className="bg-[#2a1110] border border-[#de5246] p-3 text-xs font-mono text-[#f2958d] space-y-1">
             <strong className="block">SUPABASE NÃO CONFIGURADO</strong>
             <p>
-              Crie o arquivo <code>.env.local</code> dentro de <code>jogos/</code> com{' '}
+              Crie o arquivo <code>.env.local</code> na raiz do projeto (e <code>.env.example</code>). com{' '}
               <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_ANON_KEY</code> (use{' '}
               <code>jogos/.env.example</code> como modelo).
             </p>
@@ -173,13 +173,13 @@ export default function LoginPage() {
 
             <nav aria-label="Navegar" className="pt-2 border-t border-[#252b24] flex flex-col gap-2">
               <Link
-                to="/bounty-tablet"
+                to="/jogos/bounty-tablet"
                 className={`${ui.cutBtn} min-h-[48px] flex items-center justify-center text-center py-2.5 bg-[#62c370] hover:bg-[#77d484] text-[#090b09] font-mono text-xs font-black uppercase tracking-wider`}
               >
                 ABRIR MERC-OS {'//'} FIELD DECK →
               </Link>
               <Link
-                to="/"
+                to="/jogos"
                 className="min-h-[40px] flex items-center justify-center text-xs font-mono text-[#aeb6aa] hover:text-[#eab042]"
               >
                 ← Voltar ao Arcade
@@ -320,13 +320,13 @@ export default function LoginPage() {
             <footer className="pt-3 border-t border-[#252b24] text-center space-y-1">
               <nav aria-label="Acesso offline" className="flex flex-col items-center gap-1">
                 <Link
-                  to="/bounty-tablet"
+                  to="/jogos/bounty-tablet"
                   className="inline-flex items-center min-h-[38px] px-2 text-xs font-mono text-[#aeb6aa] hover:text-[#eab042] underline"
                 >
                   Continuar no Modo Solo Offline sem login →
                 </Link>
                 <Link
-                  to="/"
+                  to="/jogos"
                   className="inline-flex items-center min-h-[34px] px-2 text-xs font-mono text-[#8f998a] hover:text-[#dfd9cb]"
                 >
                   ← Voltar ao Arcade

@@ -3,14 +3,6 @@
  * Edite este arquivo sempre que quiser atualizar sua bio, links ou habilidades.
  */
 
-const DEFAULT_GAMES_URL = import.meta.env.DEV
-  ? 'http://localhost:5174'
-  : 'https://arthur-kimura.vercel.app/jogos';
-
-export const GAMES_URL = (
-  import.meta.env.VITE_GAMES_URL || DEFAULT_GAMES_URL
-).replace(/\/+$/, '');
-
 export const PROFILE = {
   fullName: 'Arthur Issao Kimura',
   shortName: 'Arthur Kimura',

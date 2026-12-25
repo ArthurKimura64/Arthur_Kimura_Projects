@@ -229,7 +229,7 @@ export function createOnlineAdapter({
       return {
         ok: false,
         rttMs: 0,
-        error: { code: 'UNAUTHENTICATED', message: 'Faça login em /login para jogar online.' },
+        error: { code: 'UNAUTHENTICATED', message: 'Faça login em "/jogos/login" para jogar online.' },
       };
     }
 

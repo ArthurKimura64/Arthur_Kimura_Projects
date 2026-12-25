@@ -1,5 +1,3 @@
-import { GAMES_URL } from './profile.js';
-
 /**
  * Catálogo central de projetos e ferramentas do site.
  *
@@ -89,15 +87,15 @@ export const PROJECTS = [
     localOnly: false,
     staticApp: false,
     description:
-      'Site independente dedicado aos meus jogos no navegador, com conta unificada de operador e experiências solo e multiplayer em tempo real.',
+      'Área dedicada aos meus jogos no navegador, com conta unificada de operador e experiências solo e multiplayer em tempo real.',
     highlights: [
-      'Hospedado como site separado com visual de terminal tático',
+      'Interface própria com visual de terminal tático',
       'MERC-OS // Field Deck jogável solo, em tutorial guiado ou online',
       'Conta unificada para salvar codinome, cor da guilda e salas multiplayer',
     ],
-    tags: ['Site de Jogos', 'Multiplayer', 'Solo', 'Supabase Realtime'],
-    href: GAMES_URL,
-    external: true,
+    tags: ['Jogos', 'Multiplayer', 'Solo', 'Supabase Realtime'],
+    href: '/jogos',
+    external: false,
     icon: 'gamepad',
     accent: 'amber',
   },

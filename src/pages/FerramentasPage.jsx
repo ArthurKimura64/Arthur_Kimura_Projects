@@ -26,7 +26,7 @@ export default function FerramentasPage() {
         className="mx-auto w-full max-w-6xl flex-1 px-5 py-12 sm:px-8 sm:py-16"
       >
         <Link
-          to="/"
+          to="/jogos"
           className="inline-flex items-center gap-1.5 rounded-full text-sm font-medium text-ink-muted transition-colors hover:text-ink"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />

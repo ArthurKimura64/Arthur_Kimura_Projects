@@ -1,6 +1,6 @@
 /**
- * Catálogo central do portal independente AK // ARCADE (jogos/).
- * Todos os jogos compartilham a mesma conta unificada em /login.
+ * Catálogo central da área AK // ARCADE (/jogos).
+ * Todos os jogos compartilham a mesma conta unificada em /jogos/login.
  */
 
 export const GAMES = [
@@ -15,7 +15,7 @@ export const GAMES = [
     players: '1–6 jogadores',
     modes: ['Solo', 'Tutorial', 'Multiplayer Online'],
     accent: 'amber',
-    href: '/bounty-tablet',
+    href: '/jogos/bounty-tablet',
     tagline: 'Localize, trave e extraia o Tesouro Maior antes das guildas rivais.',
     description:
       'Terminal tático de operações em tempo real. Expanda sua rede de setores, triangule pistas de sinal, coordene caçadores e hackers em 11 minigames de invasão e dispute a extração contra bots ou jogadores online.',

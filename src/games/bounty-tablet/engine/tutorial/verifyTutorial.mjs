@@ -1,4 +1,4 @@
-// Teste automatizado offline do Tutorial Interativo (rode com: node games/bounty-tablet/engine/tutorial/verifyTutorial.mjs)
+// Teste automatizado offline do Tutorial Interativo (rode com: node jogos/bounty-tablet/engine/tutorial/verifyTutorial.mjs)
 import {
   TUTORIAL_STEPS,
   isTutorialStepComplete,

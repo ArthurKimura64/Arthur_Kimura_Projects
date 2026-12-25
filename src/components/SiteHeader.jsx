@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowUpRight, Gamepad2, Menu, X } from 'lucide-react';
-import { GAMES_URL } from '../data/profile.js';
 import ThemeToggle from './ThemeToggle.jsx';
 
 const NAV_LINKS = [
@@ -95,8 +94,7 @@ export default function SiteHeader() {
             <span>Ferramentas</span>
           </Link>
 
-          <a
-            href={GAMES_URL}
+          <Link to="/jogos"
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-50/70 px-3.5 py-2 text-sm font-medium text-amber-800 transition-colors hover:border-amber-500/60 hover:bg-amber-100/80 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20"
@@ -104,7 +102,7 @@ export default function SiteHeader() {
             <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Jogos</span>
             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
+          </Link>
 
           <div className="ml-1">
             <ThemeToggle />
@@ -160,8 +158,7 @@ export default function SiteHeader() {
               </Link>
             </li>
             <li>
-              <a
-                href={GAMES_URL}
+              <Link to="/jogos"
                 target="_blank"
                 rel="noreferrer"
                 onClick={() => setMenuOpen(false)}
@@ -172,7 +169,7 @@ export default function SiteHeader() {
                   <span>Área de Jogos (Arcade)</span>
                 </span>
                 <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-              </a>
+              </Link>
             </li>
           </ul>
         </nav>
